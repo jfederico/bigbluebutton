@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"io/ioutil"
 	"os"
 	"path/filepath"
@@ -117,13 +116,34 @@ func loadConfigFile(path string) (Config, error) {
 	return config, nil
 }
 
-var AllowedSubscriptionsForNotInMeetingUsers = []string{
-	"getUserInfo",
-	"getMeetingEndData",
-	"PluginConfigurationQuery",
-	"getGuestLobbyInfo",
-	"userCurrentSubscription",
-	"Patched_userCurrentSubscription",
+// AllowedRootFieldsBeforeJoining are the root fields an operation may select while its user is not
+// in the meeting: before joining, and after leaving. An operation that selects any other field is
+// not sent to Hasura then; it is kept, and sent once the user joins.
+//
+// The rule is on what an operation reads, not on its name, so it does not depend on the names one
+// client gives its operations. These are the fields the html5 client reads before joining:
+// user_current (its auth token, joined, guest status, ejection) and plugin (the plugin
+// configuration). __typename reads nothing.
+var AllowedRootFieldsBeforeJoining = []string{
+	"user_current",
+	"plugin",
+	"__typename",
+}
+
+// AllowedBeforeJoining reports whether an operation that selects rootFields may be sent to Hasura
+// for a user who is not in the meeting: it selects at least one field, and only allowed ones. An
+// operation whose root fields are not known (its document did not parse) is not allowed.
+func AllowedBeforeJoining(rootFields []string) bool {
+	if len(rootFields) == 0 {
+		return false
+	}
+	for _, field := range rootFields {
+		if !slices.Contains(AllowedRootFieldsBeforeJoining, field) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // ReconnectionReasonsPreservingMembership lists the reconnection reasons that cannot have changed
@@ -156,23 +176,4 @@ var StreamingSubscriptionsManagedByMiddleware = []string{
 	OpNotificationStream,
 	OpChatMessageStream,
 	OpUserVoiceStateStream,
-}
-
-// ValidateSubscriptionLists reports a middleware-managed stream that also appears in the
-// not-in-meeting allowlist.
-//
-// The two lists express the same invariant - what a connection that is not a meeting member may
-// receive - by different means. AllowedSubscriptionsForNotInMeetingUsers governs subscriptions
-// forwarded to Hasura; the streaming server answers its own and does not consult that list, denying
-// every one of them to a non-member. An operation named in both would therefore read as permitted
-// before joining and behave as denied, so it is refused at startup rather than silently doing
-// nothing.
-func ValidateSubscriptionLists() error {
-	for _, operationName := range StreamingSubscriptionsManagedByMiddleware {
-		if slices.Contains(AllowedSubscriptionsForNotInMeetingUsers, operationName) {
-			return fmt.Errorf("operation %q is both middleware-managed and in the not-in-meeting allowlist", operationName)
-		}
-	}
-
-	return nil
 }
