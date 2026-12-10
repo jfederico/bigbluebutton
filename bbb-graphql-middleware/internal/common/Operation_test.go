@@ -217,3 +217,40 @@ func TestTheAggregateSearchWalksEachFragmentOnce(t *testing.T) {
 		t.Errorf("decided %q, from the document %v; want a subscription", operation.Type, operation.FromDocument)
 	}
 }
+
+// The root fields are what the selected operation reads at its root: by field name, not alias,
+// through fragments and inline fragments, each once, and not what its fields select.
+func TestRootFieldsComeFromTheSelectedOperation(t *testing.T) {
+	cases := []struct {
+		query, operationName string
+		want                 []string
+	}{
+		{"subscription userCurrentSubscription { user_current { userId } }", "", []string{"user_current"}},
+		{"subscription AnyName { me: user_current { userId } }", "", []string{"user_current"}},
+		{"query Q { user_current { userId } plugin { name } __typename }", "", []string{"user_current", "plugin", "__typename"}},
+		{"subscription S { user_current { userId } user_current { joined } }", "", []string{"user_current"}},
+		{"subscription S { ...F } fragment F on subscription_root { user { userId } }", "", []string{"user"}},
+		{"subscription S { ... on subscription_root { meeting { name } } }", "", []string{"meeting"}},
+		{"subscription S { user_current { user { userId } } }", "", []string{"user_current"}},
+		{"query A { user_current { userId } } query B { user { userId } }", "B", []string{"user"}},
+	}
+	for _, c := range cases {
+		operation := DecideOperation(c.query, c.operationName)
+		if !operation.FromDocument {
+			t.Fatalf("%q: not decided from the document", c.query)
+		}
+		if fmt.Sprint(operation.RootFields) != fmt.Sprint(c.want) {
+			t.Errorf("%q: root fields %v, want %v", c.query, operation.RootFields, c.want)
+		}
+	}
+}
+
+// Without a parsed document the root fields are not known, so the rule for users not in the meeting
+// cannot allow the operation.
+func TestAnOperationNotDecidedFromTheDocumentHasNoRootFields(t *testing.T) {
+	for _, query := range []string{"subscription S { user_current { userId }", "query A { a } query B { b }"} {
+		if operation := DecideOperation(query, ""); operation.RootFields != nil {
+			t.Errorf("%q: root fields %v, want none", query, operation.RootFields)
+		}
+	}
+}
