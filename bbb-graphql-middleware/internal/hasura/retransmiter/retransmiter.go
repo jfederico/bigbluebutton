@@ -1,8 +1,6 @@
 package retransmiter
 
 import (
-	"slices"
-
 	"bbb-graphql-middleware/config"
 	"bbb-graphql-middleware/internal/common"
 )
@@ -21,8 +19,7 @@ func RetransmitSubscriptionStartMessages(hc *common.HasuraConnection) {
 		}
 
 		// When user left the meeting, Retransmit only Presence Manager subscriptions
-		if !currentlyInMeeting &&
-			!slices.Contains(config.AllowedSubscriptionsForNotInMeetingUsers, subscription.OperationName) {
+		if !currentlyInMeeting && !config.AllowedBeforeJoining(subscription.RootFields) {
 			hc.BrowserConn.Logger.Debugf("Skipping retransmit %s because the user is not in meeting", subscription.OperationName)
 			continue
 		}
@@ -40,9 +37,10 @@ func RetransmitSubscriptionStartMessages(hc *common.HasuraConnection) {
 			resend := &common.BrowserMessage{
 				Raw: subscription.Message,
 				Operation: &common.Operation{
-					Type:      subscription.Type,
-					Name:      subscription.OperationName,
-					Streaming: subscription.StreamCursorField != "",
+					Type:       subscription.Type,
+					Name:       subscription.OperationName,
+					RootFields: subscription.RootFields,
+					Streaming:  subscription.StreamCursorField != "",
 				},
 			}
 			if subscription.Type == common.Streaming && subscription.StreamCursorCurrValue != nil {

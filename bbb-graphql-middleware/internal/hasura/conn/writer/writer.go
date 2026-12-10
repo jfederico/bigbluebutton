@@ -96,6 +96,10 @@ RangeLoop:
 				// use it, so a client cannot leave the field out to pass a named operation through them.
 				operationName := browserMessage.Payload.OperationName
 
+				// The operation decided for a subscribe message. The rule for users not in the meeting,
+				// below, reads its root fields.
+				var operation *common.Operation
+
 				if browserMessage.Type == "subscribe" {
 					queryId := browserMessage.ID
 
@@ -116,7 +120,7 @@ RangeLoop:
 					// The reader decides the operation of what it reads, and the retransmitter passes
 					// on the type stored with a resend. A subscribe read before the connection was
 					// authorized was not decided by the reader, and is decided here.
-					operation := received.Operation
+					operation = received.Operation
 					if operation == nil {
 						operation = common.DecideOperation(browserMessage.Payload.Query, browserMessage.Payload.OperationName)
 					}
@@ -292,6 +296,7 @@ RangeLoop:
 						Id:                         queryId,
 						Message:                    fromBrowserMessage,
 						OperationName:              operationName,
+						RootFields:                 operation.RootFields,
 						OperationNameLabel:         operationNameLabel,
 						StreamCursorField:          streamCursorField,
 						StreamCursorVariableName:   streamCursorVariableName,
@@ -359,10 +364,16 @@ RangeLoop:
 					continue
 				}
 
-				if !hc.BrowserConn.IsCurrentlyInMeeting() && // avoid sending to Hasura subscriptions that user doesn't have permission
+				// A user not in the meeting may only read what AllowedRootFieldsBeforeJoining allows. Any
+				// other operation stays in ActiveSubscriptions and is sent when the user joins.
+				if !hc.BrowserConn.IsCurrentlyInMeeting() &&
 					browserMessage.Type == "subscribe" &&
-					!slices.Contains(config.AllowedSubscriptionsForNotInMeetingUsers, operationName) {
-					hc.BrowserConn.Logger.Debugf("Not sending to Hasura %s because the user is not in meeting", operationName)
+					(operation == nil || !config.AllowedBeforeJoining(operation.RootFields)) {
+					var selected []string
+					if operation != nil {
+						selected = operation.RootFields
+					}
+					hc.BrowserConn.Logger.Debugf("Not sending to Hasura %s until the user is in the meeting: it selects %v", operationName, selected)
 					continue
 				} else {
 					// Sending to Hasura

@@ -4,55 +4,38 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
-// The lists that ship must be disjoint. This is the assertion the startup check exists to make, run
-// against the real configuration rather than a fixture, so adding an operation to the wrong list is
-// caught here before it is caught by a service that will not start.
-func TestShippedSubscriptionListsAreDisjoint(t *testing.T) {
-	if err := ValidateSubscriptionLists(); err != nil {
-		t.Fatalf("shipped subscription lists are not disjoint: %v", err)
+// Before joining, an operation may be sent only if every field it selects at its root is allowed.
+func TestAllowedBeforeJoining(t *testing.T) {
+	cases := []struct {
+		rootFields []string
+		want       bool
+	}{
+		{[]string{"user_current"}, true},
+		{[]string{"plugin"}, true},
+		{[]string{"user_current", "plugin", "__typename"}, true},
+		{[]string{"user_current", "user"}, false}, // one field not allowed is enough
+		{[]string{"meeting"}, false},
+		{[]string{"user_current_stream"}, false},
+		{[]string{"__typename"}, true},
+		{[]string{}, false}, // nothing selected, or a document that did not parse
+		{nil, false},
 	}
-}
-
-func TestValidateSubscriptionListsRejectsOverlap(t *testing.T) {
-	// Restored rather than shadowed: the check reads the package-level lists, which is the point of
-	// it, so the overlap has to be introduced there.
-	original := AllowedSubscriptionsForNotInMeetingUsers
-	t.Cleanup(func() { AllowedSubscriptionsForNotInMeetingUsers = original })
-
-	AllowedSubscriptionsForNotInMeetingUsers = append(slices.Clone(original), OpChatMessageStream)
-
-	err := ValidateSubscriptionLists()
-	if err == nil {
-		t.Fatal("expected an error for an operation in both lists, got nil")
-	}
-
-	// The message has to name the offender: the operator reading it has to know which entry to
-	// remove, and the check refuses to start the service.
-	if !strings.Contains(err.Error(), OpChatMessageStream) {
-		t.Errorf("error does not name the offending operation %q: %v", OpChatMessageStream, err)
-	}
-}
-
-// Every middleware-managed stream is checked, not just the first.
-func TestValidateSubscriptionListsChecksEveryManagedStream(t *testing.T) {
-	original := AllowedSubscriptionsForNotInMeetingUsers
-	t.Cleanup(func() { AllowedSubscriptionsForNotInMeetingUsers = original })
-
-	for _, operationName := range StreamingSubscriptionsManagedByMiddleware {
-		AllowedSubscriptionsForNotInMeetingUsers = append(slices.Clone(original), operationName)
-
-		err := ValidateSubscriptionLists()
-		if err == nil {
-			t.Errorf("%s in the allowlist was not rejected", operationName)
-
-			continue
+	for _, c := range cases {
+		if got := AllowedBeforeJoining(c.rootFields); got != c.want {
+			t.Errorf("AllowedBeforeJoining(%v) = %v, want %v", c.rootFields, got, c.want)
 		}
-		if !strings.Contains(err.Error(), operationName) {
-			t.Errorf("error for %s does not name it: %v", operationName, err)
+	}
+}
+
+// What the html5 client reads before joining must stay allowed: user_current (userCurrentSubscription,
+// getGuestLobbyInfo, getMeetingEndData) and plugin (PluginConfigurationQuery).
+func TestTheHtml5ClientsReadsBeforeJoiningAreAllowed(t *testing.T) {
+	for _, field := range []string{"user_current", "plugin"} {
+		if !slices.Contains(AllowedRootFieldsBeforeJoining, field) {
+			t.Errorf("%s is read by the html5 client before joining and must be allowed", field)
 		}
 	}
 }
