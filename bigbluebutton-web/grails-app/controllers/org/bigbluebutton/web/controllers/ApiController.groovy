@@ -365,12 +365,18 @@ class ApiController {
     roles.put("viewer", ROLE_ATTENDEE)
 
     //check if exists the param redirect
-    String clientURL = paramsProcessorUtil.getDefaultHTML5ClientUrl();
-
     if (!StringUtils.isEmpty(params.redirect)) {
       try {
         redirectClient = Boolean.parseBoolean(params.redirect);
       } catch (Exception ignored) {}
+    }
+
+    // The client the user goes to: defaultHTML5ClientUrl, or the one allowedClientUrls gives the
+    // name in the client parameter. A name it does not list is refused.
+    String clientURL = paramsProcessorUtil.getClientUrl(params.client)
+    if (clientURL == null) {
+      invalid("invalidClient", "The client parameter names a client this server does not allow (allowedClientUrls)", redirectClient, errorRedirectUrl)
+      return
     }
 
     Boolean authenticated = false;
@@ -650,7 +656,7 @@ class ApiController {
     // Keep track of the client url in case this needs to wait for
     // approval as guest. We need to be able to send the user to the
     // client after being approved by moderator.
-    us.clientUrl = handleCreateUserClientUrl(sessionToken, us)
+    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientURL)
 
     session[sessionToken] = sessionToken
     meetingService.addUserSession(sessionToken, us)
@@ -712,12 +718,19 @@ class ApiController {
 
     //check if exists the param redirect
     boolean redirectClient = REDIRECT_RESPONSE
-    String clientURL = paramsProcessorUtil.getDefaultHTML5ClientUrl();
 
     if (!StringUtils.isEmpty(params.redirect)) {
       try {
         redirectClient = Boolean.parseBoolean(params.redirect);
       } catch (Exception ignored) {}
+    }
+
+    // The client the user goes to: defaultHTML5ClientUrl, or the one allowedClientUrls gives the
+    // name in the client parameter. A name it does not list is refused.
+    String clientURL = paramsProcessorUtil.getClientUrl(params.client)
+    if (clientURL == null) {
+      invalid("invalidClient", "The client parameter names a client this server does not allow (allowedClientUrls)", redirectClient, StringUtils.isEmpty(params.errorRedirectUrl) ? "" : params.errorRedirectUrl)
+      return
     }
 
     String sessionToken = Util.randomAlphanumeric(16).toLowerCase()
@@ -787,7 +800,7 @@ class ApiController {
     // Keep track of the client url in case this needs to wait for
     // approval as guest. We need to be able to send the user to the
     // client after being approved by moderator.
-    us.clientUrl = handleCreateUserClientUrl(sessionToken, us)
+    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientURL)
 
     session[sessionToken] = sessionToken
     meetingService.addUserSession(sessionToken, us)
@@ -833,13 +846,13 @@ class ApiController {
     }
   }
 
-  private String handleCreateUserClientUrl(String sessionToken, UserSession session) {
-    String clientUrl = paramsProcessorUtil.getDefaultHTML5ClientUrl()
-    String redirectUrl = clientUrl
+  private String handleCreateUserClientUrl(String sessionToken, UserSession session, String clientUrl) {
+    // A client URL from allowedClientUrls may carry its own query string.
+    String redirectUrl = clientUrl + (clientUrl.contains("?") ? "&" : "?")
     if (!StringUtils.isEmpty(session.getEnforceLayout())) {
-      redirectUrl = redirectUrl + "?waitLayout=1&sessionToken=" + sessionToken
+      redirectUrl = redirectUrl + "waitLayout=1&sessionToken=" + sessionToken
     } else {
-      redirectUrl = redirectUrl + "?sessionToken=" + sessionToken
+      redirectUrl = redirectUrl + "sessionToken=" + sessionToken
     }
     return redirectUrl
   }
