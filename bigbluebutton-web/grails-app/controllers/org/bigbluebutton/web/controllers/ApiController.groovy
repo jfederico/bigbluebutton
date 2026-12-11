@@ -215,7 +215,16 @@ class ApiController {
       // Still no unique voiceBridge found? Let createMeeting handle it.
     }
 
+    // The meeting's client: a join that names none goes there. Only a client allowedClientUrls lists.
+    if (!StringUtils.isEmpty(params.client) && paramsProcessorUtil.getClientUrl(params.client) == null) {
+      invalid("invalidClient", "The client parameter names a client this server does not allow (allowedClientUrls)")
+      return
+    }
+
     Meeting newMeeting = paramsProcessorUtil.processCreateParams(params)
+    if (!StringUtils.isEmpty(params.client)) {
+      newMeeting.setDefaultClient(params.client)
+    }
 
     String requestBody = request.inputStream == null ? null : request.inputStream.text
     requestBody = StringUtils.isEmpty(requestBody) ? null : requestBody
@@ -612,7 +621,7 @@ class ApiController {
     // Keep track of the client url in case this needs to wait for
     // approval as guest. We need to be able to send the user to the
     // client after being approved by moderator.
-    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientURL)
+    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientUrlForJoin(meeting, clientURL))
 
     session[sessionToken] = sessionToken
     meetingService.addUserSession(sessionToken, us)
@@ -751,7 +760,7 @@ class ApiController {
     // Keep track of the client url in case this needs to wait for
     // approval as guest. We need to be able to send the user to the
     // client after being approved by moderator.
-    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientURL)
+    us.clientUrl = handleCreateUserClientUrl(sessionToken, us, clientUrlForJoin(meeting, clientURL))
 
     session[sessionToken] = sessionToken
     meetingService.addUserSession(sessionToken, us)
@@ -795,6 +804,16 @@ class ApiController {
         }
       }
     }
+  }
+
+  // The client URL for a join: its own client parameter's (clientUrl) when it names one; otherwise the
+  // meeting's client, from create, while the server still allows it; otherwise clientUrl, the default.
+  private String clientUrlForJoin(Meeting meeting, String clientUrl) {
+    if (!StringUtils.isEmpty(params.client) || meeting == null || StringUtils.isEmpty(meeting.getDefaultClient())) {
+      return clientUrl
+    }
+    String meetingClientUrl = paramsProcessorUtil.getClientUrl(meeting.getDefaultClient())
+    return meetingClientUrl != null ? meetingClientUrl : clientUrl
   }
 
   private String handleCreateUserClientUrl(String sessionToken, UserSession session, String clientUrl) {
