@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../../runner/schema/case.schema.json
+# join's client param names the client to send the user to, from those
+# allowedClientUrls lists, or html5 for defaultHTML5ClientUrl. Any other name,
+# and a URL given as the name, is a validation error: join is never an open
+# redirect. The shipped allowedClientUrls lists none.
+id: join.validation.client
+title: join refuses ${what} as its client
+endpoint: join
+class: contract
+tags: [ci]
+requires: [akka]
+variants:
+  - {id: unknown-name, vars: {what: a name the server doesn't list, client: not-allowed}}
+  - {id: url, vars: {what: a URL, client: "https://client.example/"}}
+steps:
+  - call: create
+    params: {meetingID: "${uid}", name: Join validation}
+    golden: off
+    expect: {returncode: SUCCESS}
+  - call: join
+    params: {meetingID: "${uid}", fullName: Ann, client: "${client}"}
+    expect: {status: 302, redirect: {query: {errors: {contains: '"key":"invalidClient"'}}}}
+teardown:
+  # Again until bbb-web no longer knows the meeting: an end that reaches
+  # akka-apps before the create does is lost.
+  - call: end
+    params: {meetingID: "${uid}"}
+    ignoreResult: true
+    eventually: {within: 2s, every: 100ms, until: {messageKey: notFound}}
