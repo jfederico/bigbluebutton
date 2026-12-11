@@ -927,26 +927,8 @@ create view "v_user_connectionStatus" as select * from "user_connectionStatus";
 
 
 
---Populate connectionAliveAtMaxIntervalMs to calc clientNotResponding
---It will sum settings public.stats.interval + public.stats.rtt.critical
-CREATE OR REPLACE FUNCTION "update_connectionAliveAtMaxIntervalMs"()
-RETURNS TRIGGER AS $$
-BEGIN
-    SELECT ("clientSettingsJson"->'public'->'stats'->'rtt'->'critical')::int
-            +
-           ("clientSettingsJson"->'public'->'stats'->'interval')::int,
-         ("clientSettingsJson"->'public'->'stats'->'lastEntriesCap')::int
-         INTO NEW."connectionAliveAtMaxIntervalMs", NEW."lastEntriesCap"
-    from "meeting_clientSettings" mcs
-    where mcs."meetingId" = NEW."meetingId";
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER "trigger_update_connectionAliveAtMaxIntervalMs"
-BEFORE INSERT ON "user_connectionStatus"
-FOR EACH ROW
-EXECUTE FUNCTION "update_connectionAliveAtMaxIntervalMs"();
+--connectionAliveAtMaxIntervalMs (no heartbeat for that long: clientNotResponding) and lastEntriesCap
+--are written by akka-apps from its connectionStatus settings, not read from the client's settings.
 
 CREATE UNLOGGED TABLE "user_connectionStatusHistory" (
     "meetingId" varchar(100),
