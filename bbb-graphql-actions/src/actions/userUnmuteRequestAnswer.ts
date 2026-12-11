@@ -1,5 +1,6 @@
 import { RedisMessage } from '../types';
 import {throwErrorIfInvalidInput} from "../imports/validation";
+import {ValidationError} from "../types/ValidationError";
 
 export default function buildRedisMessage(sessionVariables: Record<string, unknown>, input: Record<string, unknown>): RedisMessage {
   throwErrorIfInvalidInput(input,
@@ -15,14 +16,19 @@ export default function buildRedisMessage(sessionVariables: Record<string, unkno
     userId: sessionVariables['x-hasura-userid'] as String
   };
 
-  const header = { 
+  // A user answers only their own unmute request.
+  if (input.userId !== routing.userId) {
+    throw new ValidationError('Permission Denied (not the current user).', 403);
+  }
+
+  const header = {
     name: eventName,
     meetingId: routing.meetingId,
     userId: routing.userId
   };
 
   const body = {
-    userId: input.userId,
+    userId: routing.userId,
   };
 
   return { eventName, routing, header, body };
