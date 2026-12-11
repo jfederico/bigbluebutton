@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../../runner/schema/case.schema.json
+# create's client param names the meeting's client, from those
+# allowedClientUrls lists, or html5. Any other name, and a URL given as the
+# name, is refused with invalidClient, and no meeting is created. The shipped
+# allowedClientUrls lists none.
+id: create.validation.client
+title: create refuses ${what} as its client
+endpoint: create
+class: contract
+tags: [ci]
+variants:
+  - {id: unknown-name, vars: {what: a name the server doesn't list, client: not-allowed}}
+  - {id: url, vars: {what: a URL, client: "https://client.example/"}}
+steps:
+  - call: create
+    params: {meetingID: "${uid}", name: Create client, client: "${client}"}
+    expect: {returncode: FAILED, messageKey: invalidClient}
+teardown:
+  # Again until bbb-web no longer knows the meeting: an end that reaches
+  # akka-apps before the create does is lost.
+  - call: end
+    params: {meetingID: "${uid}"}
+    ignoreResult: true
+    eventually: {within: 2s, every: 100ms, until: {messageKey: notFound}}

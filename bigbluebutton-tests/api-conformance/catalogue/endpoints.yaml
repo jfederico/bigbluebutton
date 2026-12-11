@@ -787,8 +787,8 @@ keys:
     about: "create was called again for a meeting that exists, with passwords that aren't its own"
     cases: [create.duplicates.id-not-unique]
   - key: "invalidClient"
-    about: "join's client names a client the server doesn't allow (allowedClientUrls), or is a URL"
-    cases: [join.validation.client]
+    about: "create's or join's client names a client the server doesn't allow (allowedClientUrls), or is a URL"
+    cases: [create.validation.client, join.validation.client]
   - key: "invalidFilename"
     about: "insertDocument was given a document whose name has no extension: nothing is fetched"
     cases: [insertDocument.errors.invalid-filename]
