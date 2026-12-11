@@ -3,6 +3,7 @@ package org.bigbluebutton.core.apps.users
 import org.bigbluebutton.common2.msgs._
 import org.bigbluebutton.core.models.{ UserState, Users2x, VoiceUsers }
 import org.bigbluebutton.core.running.{ LiveMeeting, OutMsgRouter }
+import org.bigbluebutton.core.apps.audiocaptions.LiveTranscription
 import org.bigbluebutton.core.db.{ CaptionLocaleDAO, CaptionTypes }
 import org.bigbluebutton.core.util.LocaleUtil
 
@@ -29,7 +30,12 @@ trait SetUserSpeechLocaleMsgHdlr {
       outGW.send(msgEventChange)
     }
 
-    if (!LocaleUtil.isValidLocale(msg.body.locale, allowEmpty = true)) {
+    if (!LiveTranscription.isEnabled(liveMeeting.props.meetingProp.disabledFeatures)) {
+      log.info(
+        "Ignoring speech locale from user {} in meeting {}: liveTranscription is disabled",
+        msg.header.userId, liveMeeting.props.meetingProp.intId
+      )
+    } else if (!LocaleUtil.isValidLocale(msg.body.locale, allowEmpty = true)) {
       log.warning(
         "Ignoring speech locale from user {} in meeting {}: invalid locale '{}'",
         msg.header.userId, liveMeeting.props.meetingProp.intId, msg.body.locale
