@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../../runner/schema/case.schema.json
+# A meeting created with client=html5 sends a join that names no client to
+# the default client, as one created without it does (join.response.redirect).
+id: join.response.client-from-create
+title: join without client goes to the client the meeting was created with
+endpoint: join
+class: contract
+tags: [ci]
+requires: [akka]
+steps:
+  - call: create
+    params: {meetingID: "${uid}", name: Join response, client: html5}
+    golden: off
+    expect: {returncode: SUCCESS}
+  - call: join
+    params: {meetingID: "${uid}", fullName: Ann, role: viewer}
+    expect:
+      status: 302
+      redirect:
+        path: {regex: /html5client/}
+        query: {sessionToken: {exists: true}}
+teardown:
+  # Again until bbb-web no longer knows the meeting: an end that reaches
+  # akka-apps before the create does is lost.
+  - call: end
+    params: {meetingID: "${uid}"}
+    ignoreResult: true
+    eventually: {within: 2s, every: 100ms, until: {messageKey: notFound}}

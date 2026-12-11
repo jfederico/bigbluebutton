@@ -62,6 +62,8 @@ public class Meeting {
 	private String welcomeMsgForModerators = "";
 	private String loginUrl;
 	private String logoutUrl;
+	// The client a join that names none goes to (create's client parameter); null for the default.
+	private String defaultClient;
 	private int maxUsers;
 	private String bannerColor = "#FFFFFF";
 	private String bannerText = "";
@@ -579,6 +581,14 @@ public class Meeting {
 
 	public String getLogoutUrl() {
 		return logoutUrl;
+	}
+
+	public String getDefaultClient() {
+		return defaultClient;
+	}
+
+	public void setDefaultClient(String defaultClient) {
+		this.defaultClient = defaultClient;
 	}
 
 	public int getMaxUsers() {

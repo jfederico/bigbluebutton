@@ -1,4 +1,5 @@
 package org.bigbluebutton.core.db
+import org.bigbluebutton.core.apps.users.ConnectionStatusSettings
 import slick.jdbc.PostgresProfile.api._
 
 case class UserConnectionStatusDbModel(
@@ -6,6 +7,8 @@ case class UserConnectionStatusDbModel(
     userId:             String,
     sessionToken:       String,
     clientSessionUUID:  String,
+    lastEntriesCap:     Int,
+    connectionAliveAtMaxIntervalMs: Double,
     connectionAliveAt:  Option[java.sql.Timestamp],
     serverRequestId:    Option[String],
     networkRttInMs:     Option[Double],
@@ -17,12 +20,14 @@ case class UserConnectionStatusDbModel(
 
 class UserConnectionStatusDbTableDef(tag: Tag) extends Table[UserConnectionStatusDbModel](tag, None, "user_connectionStatus") {
   override def * = (
-    meetingId, userId, sessionToken, clientSessionUUID, connectionAliveAt, serverRequestId, networkRttInMs, applicationRttInMs, traceLog, status
+    meetingId, userId, sessionToken, clientSessionUUID, lastEntriesCap, connectionAliveAtMaxIntervalMs, connectionAliveAt, serverRequestId, networkRttInMs, applicationRttInMs, traceLog, status
   ) <> (UserConnectionStatusDbModel.tupled, UserConnectionStatusDbModel.unapply)
   val meetingId = column[String]("meetingId", O.PrimaryKey)
   val userId = column[String]("userId", O.PrimaryKey)
   val sessionToken = column[String]("sessionToken", O.PrimaryKey)
   val clientSessionUUID = column[String]("clientSessionUUID", O.PrimaryKey)
+  val lastEntriesCap = column[Int]("lastEntriesCap")
+  val connectionAliveAtMaxIntervalMs = column[Double]("connectionAliveAtMaxIntervalMs")
   val connectionAliveAt = column[Option[java.sql.Timestamp]]("connectionAliveAt")
   val serverRequestId = column[Option[String]]("serverRequestId")
   val networkRttInMs = column[Option[Double]]("networkRttInMs")
@@ -33,7 +38,10 @@ class UserConnectionStatusDbTableDef(tag: Tag) extends Table[UserConnectionStatu
 
 object UserConnectionStatusDAO {
 
-  def insert(meetingId: String, userId: String, sessionToken: String, clientSessionUUID: String) = {
+  // The row's limit (no heartbeat for connectionAliveAtMaxIntervalMs: not responding) and history cap
+  // are the server's settings (application.conf, connectionStatus), not the client's.
+  def insert(meetingId: String, userId: String, sessionToken: String, clientSessionUUID: String,
+             settings: ConnectionStatusSettings = ConnectionStatusSettings.server) = {
     DatabaseConnection.enqueue(
       TableQuery[UserConnectionStatusDbTableDef].insertOrUpdate(
         UserConnectionStatusDbModel(
@@ -41,6 +49,8 @@ object UserConnectionStatusDAO {
           userId = userId,
           sessionToken = sessionToken,
           clientSessionUUID = clientSessionUUID,
+          lastEntriesCap = settings.historyCap,
+          connectionAliveAtMaxIntervalMs = settings.notRespondingAfterMs.toDouble,
           connectionAliveAt = None,
           serverRequestId = None,
           networkRttInMs = None,
