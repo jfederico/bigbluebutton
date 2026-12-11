@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 
 import com.google.gson.*;
 import org.bigbluebutton.api.domain.*;
+import org.bigbluebutton.api.util.AllowedClientUrls;
 import org.bigbluebutton.api.util.PluginUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -73,6 +74,8 @@ public class ParamsProcessorUtil {
     private String defaultServerUrl;
     private int defaultNumDigitsForTelVoice;
     private String defaultHTML5ClientUrl;
+    // The other clients a join may name with its client parameter (allowedClientUrls).
+    private AllowedClientUrls allowedClientUrls = AllowedClientUrls.parse("");
 
     private String graphqlWebsocketUrl;
     private String graphqlApiUrl;
@@ -1135,6 +1138,14 @@ public class ParamsProcessorUtil {
 		return defaultHTML5ClientUrl;
 	}
 
+	/**
+	 * The URL of the client a join names with its client parameter: defaultHTML5ClientUrl when it
+	 * names none, the URL allowedClientUrls gives the name, or null when the name is not allowed.
+	 */
+	public String getClientUrl(String client) {
+		return allowedClientUrls.urlFor(client, defaultHTML5ClientUrl);
+	}
+
     public String getGraphqlWebsocketUrl() {
         return graphqlWebsocketUrl;
     }
@@ -1526,6 +1537,14 @@ public class ParamsProcessorUtil {
 
 	public void setDefaultHTML5ClientUrl(String defaultHTML5ClientUrl) {
 		this.defaultHTML5ClientUrl = defaultHTML5ClientUrl;
+	}
+
+	public void setAllowedClientUrls(String allowedClientUrls) {
+		this.allowedClientUrls = AllowedClientUrls.parse(allowedClientUrls);
+		for (String entry : this.allowedClientUrls.rejectedEntries()) {
+			log.warn("allowedClientUrls: ignoring [{}], which is not name=url (a name of letters, digits, _ and -; an http(s) or absolute-path URL)", entry);
+		}
+		log.info("Clients a join may name: html5 (default){}", this.allowedClientUrls.asMap().isEmpty() ? "" : ", " + String.join(", ", this.allowedClientUrls.asMap().keySet()));
 	}
 
     public void setGraphqlWebsocketUrl(String graphqlWebsocketUrl) {

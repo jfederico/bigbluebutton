@@ -609,6 +609,12 @@ settings:
     effect: "where join sends a user: the client URL in join's answer or redirect"
     shipped: [join.response.xml, join.response.redirect]
     noOther: no profile sets another URL
+  - key: allowedClientUrls
+    default: ""
+    reader: paramsProcessorUtil.allowedClientUrls
+    effect: "the other clients a join may name with client=<name>, as name=url pairs: none shipped, so join takes client=html5 (defaultHTML5ClientUrl) and refuses any other name with invalidClient"
+    shipped: [join.validation.client, join.response.client-default]
+    noOther: no profile lists a client
   - key: graphqlWebsocketUrl
     default: "${bigbluebutton.web.serverURL}/graphql"
     reader: paramsProcessorUtil.graphqlWebsocketUrl
