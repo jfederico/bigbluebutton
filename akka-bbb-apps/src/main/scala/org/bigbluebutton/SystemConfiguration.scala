@@ -75,6 +75,8 @@ trait SystemConfiguration {
   lazy val transcriptLines = Try(config.getInt("transcript.lines")).getOrElse(2)
 
   lazy val reduceDuplicatedPick = Try(config.getBoolean("apps.reduceDuplicatedPick")).getOrElse(false)
+  // Seconds between a user's breakout "call moderator" posts; 0 disables the cooldown.
+  lazy val breakoutCallModeratorCooldownSec = Try(config.getInt("apps.breakoutCallModeratorCooldownSec")).getOrElse(30)
   // Keep these fallbacks non-zero: 0 disables the limit at the use sites.
   lazy val presUploadTokenMaxRequests = Try(config.getInt("apps.presentationUploadTokenMaxRequests")).getOrElse(20)
   lazy val presUploadTokenWindowSec = Try(config.getInt("apps.presentationUploadTokenWindowSec")).getOrElse(60)
