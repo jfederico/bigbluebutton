@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io/ioutil"
 	"net/http"
-	"regexp"
-	"strings"
 	"time"
 
 	"bbb-graphql-middleware/config"
@@ -58,7 +56,6 @@ RangeLoop:
 				}
 
 				if browserMessage.Type == "subscribe" {
-					var mutationFuncName string
 					// The name decided from the document, or the operationName field when there is none.
 					operationName := operation.NameOr(browserMessage.Payload.OperationName)
 
@@ -103,23 +100,8 @@ RangeLoop:
 						continue
 					}
 
-					if funcName, inputs, err := parseGraphQLMutation(browserMessage.Payload.Query, browserMessage.Payload.Variables); err == nil {
-						mutationFuncName = funcName
-						if err = SendGqlActionsRequest(funcName, inputs, browserConnection.BBBWebSessionVariables, browserConnection.Logger); err == nil {
-							// Add Prometheus Metrics
-							common.GqlMutationsCounter.With(prometheus.Labels{"operationName": common.MetricOperationName(operationName)}).Inc()
-						} else {
-							sendErrorMessage(
-								browserConnection,
-								browserMessage.ID,
-								fmt.Sprintf("Mutation failed (%s): It was not able to send the request to Graphql Actions: %s",
-									operationName,
-									err.Error(),
-								),
-							)
-							continue
-						}
-					} else {
+					request, err := resolveMutation(operation, browserMessage.Payload.OperationName, browserMessage.Payload.Variables)
+					if err != nil {
 						sendErrorMessage(
 							browserConnection,
 							browserMessage.ID,
@@ -130,16 +112,31 @@ RangeLoop:
 						)
 						continue
 					}
+					if err = SendGqlActionsRequest(request.Action, request.Inputs, browserConnection.BBBWebSessionVariables, browserConnection.Logger); err != nil {
+						sendErrorMessage(
+							browserConnection,
+							browserMessage.ID,
+							fmt.Sprintf("Mutation failed (%s): It was not able to send the request to Graphql Actions: %s",
+								operationName,
+								err.Error(),
+							),
+						)
+						continue
+					}
+					// Add Prometheus Metrics
+					common.GqlMutationsCounter.With(prometheus.Labels{"operationName": common.MetricOperationName(operationName)}).Inc()
+
+					// The result, under the mutation's response key, and __typename where it was asked.
+					data := map[string]interface{}{request.ResponseKey: true}
+					for _, key := range request.Typenames {
+						data[key] = mutationRootTypename
+					}
 
 					// Action sent successfully, return data msg to client
 					browserResponseData := map[string]interface{}{
-						"id":   browserMessage.ID,
-						"type": "next",
-						"payload": map[string]interface{}{
-							"data": map[string]interface{}{
-								mutationFuncName: true,
-							},
-						},
+						"id":      browserMessage.ID,
+						"type":    "next",
+						"payload": map[string]interface{}{"data": data},
 					}
 					jsonDataNext, _ := json.Marshal(browserResponseData)
 					browserConnection.FromHasuraToBrowserChannel.SendWait(browserConnection.Context, jsonDataNext)
@@ -238,49 +235,6 @@ type GqlActionsRequestBody struct {
 
 type GqlActionsAction struct {
 	Name string `json:"name"`
-}
-
-func parseGraphQLMutation(query string, variables map[string]interface{}) (string, map[string]interface{}, error) {
-	// Extract the function name from the query
-	reFuncName := regexp.MustCompile(`\{\s*(\w+)`)
-	funcNameMatch := reFuncName.FindStringSubmatch(query)
-	if len(funcNameMatch) < 2 {
-		return "", nil, fmt.Errorf("failed to extract function name from query")
-	}
-	funcName := funcNameMatch[1]
-
-	// Prepare to extract and parse parameters
-	queryParams := make(map[string]interface{})
-	reParams := regexp.MustCompile(`\{[^(]+\(([^)]+)\)`)
-	paramsMatch := reParams.FindStringSubmatch(query)
-	if len(paramsMatch) >= 2 {
-		paramSplitRegex := regexp.MustCompile("[,\n]")
-		params := paramSplitRegex.Split(paramsMatch[1], -1)
-
-		for _, param := range params {
-			cleanedParam := strings.ReplaceAll(param, " ", "")
-			if cleanedParam == "" {
-				continue
-			}
-			paramParts := strings.Split(cleanedParam, ":")
-			if len(paramParts) != 2 {
-				continue // Skip invalid params
-			}
-			paramName, paramValue := strings.Trim(paramParts[0], " \t"), paramParts[1]
-
-			// Handle variable substitution
-			if strings.HasPrefix(paramValue, "$") {
-				varName := strings.TrimPrefix(paramValue, "$")
-				if value, ok := variables[varName]; ok {
-					queryParams[paramName] = value
-				}
-			} else {
-				queryParams[paramName] = paramValue
-			}
-		}
-	}
-
-	return funcName, queryParams, nil
 }
 
 func sendErrorMessage(browserConnection *common.BrowserConnection, messageId string, errorMessage string) {
