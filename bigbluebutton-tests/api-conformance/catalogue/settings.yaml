@@ -612,8 +612,8 @@ settings:
   - key: allowedClientUrls
     default: ""
     reader: paramsProcessorUtil.allowedClientUrls
-    effect: "the other clients a join may name with client=<name>, as name=url pairs: none shipped, so join takes client=html5 (defaultHTML5ClientUrl) and refuses any other name with invalidClient"
-    shipped: [join.validation.client, join.response.client-default]
+    effect: "the other clients a meeting (create) or a join may name with client=<name>, as name=url pairs: none shipped, so they take client=html5 (defaultHTML5ClientUrl) and refuse any other name with invalidClient"
+    shipped: [create.validation.client, join.validation.client, join.response.client-default, join.response.client-from-create]
     noOther: no profile lists a client
   - key: graphqlWebsocketUrl
     default: "${bigbluebutton.web.serverURL}/graphql"
