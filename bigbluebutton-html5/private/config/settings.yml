@@ -83,6 +83,7 @@ public:
     viewersInWebcam: 8
     allowLogout: true
     allowFullscreen: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     preloadNextSlides: 2
     warnAboutUnsavedContentOnMeetingEnd: false
     # Flag used to enable apollo dev tools in production
@@ -173,6 +174,7 @@ public:
     appsGallery:
       maxPinnedApps: 3
     # Show the remaining time banner when the meeting has fewer than this many minutes left.
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     remainingTimeThresholdInMinutes: 6
     remainingTimeAlertThresholdArray: [1,5]
     enableDebugWindow: true
@@ -813,7 +815,9 @@ public:
       - locale: "zh-TW"
         name: "中文（台灣"
   timer:
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     enabled: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     time: 5
     music:
       enabled: false
@@ -852,6 +856,7 @@ public:
     typingIndicator:
       enabled: true
       showNames: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     moderatorChatEmphasized: true
     privateMessageReadFeedback:
       enabled: false
@@ -866,7 +871,9 @@ public:
     # available options for toolbar: reply, edit, delete, reactions, pin
     # example: ['reply', 'delete']
     toolbar: ['reply', 'delete', 'edit', 'reactions', 'pin']
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     announcePresenterChangeInChat: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     announceUserAwayStatusInChat: true
   multiFunctionalMode:
     enabled: false # Enables an auxiliary sidebar content panel in the UI.
@@ -888,7 +895,9 @@ public:
       - id: 'clap'
         native: '👏'
   notes:
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     enabled: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     id: notes
     pinnable: true
   layout:

@@ -78,6 +78,13 @@ object ClientSettings extends SystemConfiguration {
     clientSettingsFromFile -= "private"
 
     // The values the server owns (application.conf, serverOwnedClientSettings) replace the files'.
+    ServerOwnedClientSettings.overridden(clientSettingsFromFile, ServerOwnedClientSettings.server).foreach {
+      case (path, fileValue, serverValue) =>
+        logger.warn(
+          "Client settings files set {} to {}; the server's value {} is used (serverOwnedClientSettings in bbb-apps-akka.conf)",
+          path, String.valueOf(fileValue), String.valueOf(serverValue)
+        )
+    }
     clientSettingsFromFile = ServerOwnedClientSettings.applyTo(clientSettingsFromFile, ServerOwnedClientSettings.server)
     logger.info("Client settings the server owns: {}", ServerOwnedClientSettings.paths(ServerOwnedClientSettings.server).mkString(", "))
   }
