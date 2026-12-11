@@ -489,10 +489,6 @@ public class Meeting {
 		this.lockSettingsParams = lockSettingsParams;
 	}
 
-	public void setWebcamsOnlyForModerator(Boolean webcamsOnlyForModerator) {
-		this.webcamsOnlyForModerator = webcamsOnlyForModerator;
-	}
-
     public void setMultiUserWhiteboardEnabled(Boolean multiUserWhiteboardEnabled) {
         this.multiUserWhiteboardEnabled = multiUserWhiteboardEnabled;
     }
