@@ -44,7 +44,7 @@ trait UpdateTranscriptPubMsgHdlr {
       bus.outGW.send(msgEvent)
     }
 
-    val isTranscriptionEnabled = !liveMeeting.props.meetingProp.disabledFeatures.contains("liveTranscription")
+    val isTranscriptionEnabled = LiveTranscription.isEnabled(liveMeeting.props.meetingProp.disabledFeatures)
     val maxTextLength = getConfigPropertyValueByPathAsIntOrElse(liveMeeting.clientSettings, "public.captions.maxTextLength", 8192)
 
     if (!isTranscriptionEnabled) {
