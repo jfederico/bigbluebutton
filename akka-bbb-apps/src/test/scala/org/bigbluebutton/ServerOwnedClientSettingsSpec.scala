@@ -51,4 +51,26 @@ class ServerOwnedClientSettingsSpec extends AnyFlatSpec with Matchers {
     at(merged, "public.chat.markdownImageAllowed") shouldBe a[java.lang.Boolean]
     merged("public").asInstanceOf[Map[String, Object]]("app") shouldBe Map[String, Object]("appName" -> "BigBlueButton")
   }
+
+  it should "name the server-owned paths the files set to another value" in {
+    val fromFiles = Map[String, Object](
+      "public" -> Map[String, Object](
+        "chat" -> Map[String, Object]("max_message_length" -> Int.box(1000), "markdownImageAllowed" -> java.lang.Boolean.TRUE),
+        "poll" -> Map[String, Object]("maxCustom" -> Int.box(5))
+      )
+    )
+    ServerOwnedClientSettings.overridden(fromFiles, ServerOwnedClientSettings.fromConfig(config)) shouldBe List(
+      ("public.chat.max_message_length", 1000, 300),
+      ("public.poll.maxCustom", 5, 3)
+    )
+  }
+
+  it should "own the shipped limits and behaviours, at html5's former values" in {
+    val owned = ServerOwnedClientSettings.fromConfig(ConfigFactory.parseFile(new java.io.File("src/universal/conf/application.conf")))
+    ServerOwnedClientSettings.valueAt(owned, "public.chat.max_message_length") shouldBe Some(5000)
+    ServerOwnedClientSettings.valueAt(owned, "public.notes.id") shouldBe Some("notes")
+    ServerOwnedClientSettings.valueAt(owned, "public.timer.enabled") shouldBe Some(true)
+    ServerOwnedClientSettings.valueAt(owned, "public.app.remainingTimeThresholdInMinutes") shouldBe Some(6)
+    ServerOwnedClientSettings.paths(owned).size shouldBe 19
+  }
 }

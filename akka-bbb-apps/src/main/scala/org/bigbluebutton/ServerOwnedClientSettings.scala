@@ -8,7 +8,7 @@ import scala.util.Try
 
 /**
  * Client settings the server owns (application.conf, serverOwnedClientSettings): limits akka-apps
- * enforces, at the paths the client settings use (e.g. public.chat.max_message_length). They are
+ * enforces and its behaviours, at the paths the client settings use (e.g. public.chat.max_message_length). They are
  * written over the values of the client's settings files (settings.yml, bbb-html5.yml), so those
  * files no longer decide them, and a client learns them from its meeting's client settings. A
  * create call's clientSettingsOverride, when bbb-web allows one, still applies per meeting, after.
@@ -24,6 +24,25 @@ object ServerOwnedClientSettings {
   /** clientSettings with the server-owned values written over them. */
   def applyTo(clientSettings: Map[String, Object], serverOwned: Map[String, Object]): Map[String, Object] =
     YamlUtil.mergeImmutableMaps(clientSettings, serverOwned)
+
+  /**
+   * The server-owned paths that settings (the client's settings files) set to another value, with
+   * the files' value and the server's: those file values are not used.
+   */
+  def overridden(settings: Map[String, Object], serverOwned: Map[String, Object]): List[(String, Any, Any)] =
+    paths(serverOwned).flatMap { path =>
+      (valueAt(settings, path), valueAt(serverOwned, path)) match {
+        case (Some(fileValue), Some(serverValue)) if fileValue != serverValue => List((path, fileValue, serverValue))
+        case _ => Nil
+      }
+    }
+
+  /** The value at a path of a client settings map, if there is one. */
+  def valueAt(settings: Map[String, Object], path: String): Option[Any] =
+    path.split('.').foldLeft(Option(settings: Any)) {
+      case (Some(m: Map[_, _]), key) => m.asInstanceOf[Map[String, Any]].get(key)
+      case _                         => None
+    }
 
   /** The paths of a client settings map's leaves, e.g. public.chat.max_message_length. */
   def paths(settings: Map[String, Object], prefix: String = ""): List[String] =
