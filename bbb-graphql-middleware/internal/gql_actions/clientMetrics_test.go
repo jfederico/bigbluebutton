@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 	"time"
 
@@ -50,15 +51,20 @@ func startClient(t *testing.T, limiter *rate.Limiter) *runningClient {
 }
 
 // mutate sends a mutation as the browser reader does, and returns the type of the first message
-// the browser receives for it.
+// the browser receives for it. The document's operation has the name sent when that name is a
+// GraphQL name, and is named M otherwise.
 func (c *runningClient) mutate(t *testing.T, operationName string) string {
 	t.Helper()
+	documentName := "M"
+	if regexp.MustCompile(`^[_A-Za-z][_0-9A-Za-z]*$`).MatchString(operationName) {
+		documentName = operationName
+	}
 	message, _ := json.Marshal(map[string]interface{}{
 		"id":   "m1",
 		"type": "subscribe",
 		"payload": map[string]interface{}{
 			"operationName": operationName,
-			"query":         `mutation ` + "M" + ` { userSetMuted(muted: true) }`,
+			"query":         `mutation ` + documentName + ` { userSetMuted(muted: true) }`,
 		},
 	})
 	c.browser.FromBrowserToGqlActionsChannel.SendWait(context.Background(), common.DecodeBrowserMessage(message).Decide())

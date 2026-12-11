@@ -68,6 +68,9 @@ type Operation struct {
 	// RootFields are the fields the operation selects at its root, by name (not alias), through
 	// fragments, each once. Nil when the operation was not decided from the document.
 	RootFields []string
+	// Definition is the operation the document selects. Nil when the operation was not decided from
+	// the document.
+	Definition *ast.OperationDefinition
 }
 
 // NameOr is the name of the operation: the name decided from the document, or, when there is
@@ -115,7 +118,7 @@ func decideOperation(query string, operationName string) Operation {
 		return operation
 	}
 
-	operation := Operation{FromDocument: true, Document: document, RootFields: rootFields(document, selected.SelectionSet)}
+	operation := Operation{FromDocument: true, Document: document, Definition: selected, RootFields: rootFields(document, selected.SelectionSet)}
 	if selected.Name != nil {
 		operation.Name = selected.Name.Value
 	}
@@ -330,6 +333,19 @@ func rootFields(document *ast.Document, selectionSet *ast.SelectionSet) []string
 		if field.Name != nil && !slices.Contains(fields, field.Name.Value) {
 			fields = append(fields, field.Name.Value)
 		}
+		return false // the root only
+	})
+
+	return fields
+}
+
+// RootFieldNodes are the fields a selection set selects at its root, through inline fragments and
+// fragment spreads, in document order, as written: with their aliases, arguments and directives.
+func RootFieldNodes(document *ast.Document, selectionSet *ast.SelectionSet) []*ast.Field {
+	var fragments []string
+	var fields []*ast.Field
+	eachField(document, selectionSet, &fragments, func(field *ast.Field) bool {
+		fields = append(fields, field)
 		return false // the root only
 	})
 
