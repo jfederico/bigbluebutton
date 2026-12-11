@@ -1,6 +1,5 @@
 package org.bigbluebutton.core.apps.users
 
-import org.bigbluebutton.ClientSettings.getConfigPropertyValueByPathAsIntOrElse
 import org.bigbluebutton.common2.msgs._
 import org.bigbluebutton.core.apps.RightsManagementTrait
 import org.bigbluebutton.core.db.UserConnectionStatusDAO
@@ -48,18 +47,8 @@ trait UserConnectionAliveReqMsgHdlr extends RightsManagementTrait {
     }
   }
 
-  def getLevelFromRtt(networkRttInMs: Double): String = {
-    val clientSettings = liveMeeting.clientSettings
-    val warningValue = getConfigPropertyValueByPathAsIntOrElse(clientSettings, "public.stats.rtt.warning", 500)
-    val dangerValue = getConfigPropertyValueByPathAsIntOrElse(clientSettings, "public.stats.rtt.danger", 1000)
-    val criticalValue = getConfigPropertyValueByPathAsIntOrElse(clientSettings, "public.stats.rtt.critical", 2000)
-
-    networkRttInMs match {
-      case rtt if rtt > criticalValue => "critical"
-      case rtt if rtt > dangerValue   => "danger"
-      case rtt if rtt > warningValue  => "warning"
-      case _                          => "normal"
-    }
-  }
+  // The levels are the server's (application.conf, connectionStatus), not the client's settings.
+  def getLevelFromRtt(networkRttInMs: Double): String =
+    ConnectionStatusSettings.server.levelFromRtt(networkRttInMs)
 
 }

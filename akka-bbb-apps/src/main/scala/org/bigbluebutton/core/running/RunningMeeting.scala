@@ -1,5 +1,6 @@
 package org.bigbluebutton.core.running
 
+import org.bigbluebutton.core.apps.users.ConnectionStatusSettings
 import org.apache.pekko.actor.ActorContext
 import org.bigbluebutton.ClientSettings
 import org.bigbluebutton.common2.domain.DefaultProps
@@ -40,8 +41,11 @@ class RunningMeeting(val props: DefaultProps, outGW: OutMessageGateway,
   private val clientSettingsBeforePluginValidation: Map[String, Object] = ClientSettings.getClientSettingsWithOverride(props.overrideClientSettings, props.meetingProp.intId)
   private val (plugins, pluginSettings) = PluginModel.createPluginModelFromJson(props.pluginProp, props.systemProps.html5PluginSdkVersion, clientSettingsBeforePluginValidation)
   val clientSettings: Map[String, Object] = {
-    val merged = ClientSettings.mergePluginSettingsIntoClientSettings(
-      clientSettingsBeforePluginValidation, pluginSettings)
+    // public.stats carries the server's connection-alive settings, so the client sends its heartbeat
+    // at the interval the server judges it by.
+    val merged = ConnectionStatusSettings.server.withClientSettings(
+      ClientSettings.mergePluginSettingsIntoClientSettings(
+        clientSettingsBeforePluginValidation, pluginSettings))
 
     if (props.meetingProp.disabledFeatures.contains("slidePreloading")) {
       YamlUtil.mergeImmutableMaps(merged, Map[String, Object](
