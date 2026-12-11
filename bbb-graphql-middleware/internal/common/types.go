@@ -28,7 +28,8 @@ type GraphQlSubscription struct {
 	Message                    []byte
 	Type                       QueryType
 	OperationName              string
-	OperationNameLabel         string // MetricOperationName(OperationName), resolved once when the subscription is created
+	RootFields                 []string // what the operation selects at its root: decides whether it is sent before joining
+	OperationNameLabel         string   // MetricOperationName(OperationName), resolved once when the subscription is created
 	StreamCursorField          string
 	StreamCursorVariableName   string
 	StreamCursorCurrValue      interface{}

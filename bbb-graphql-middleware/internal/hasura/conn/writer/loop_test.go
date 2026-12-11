@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -259,16 +260,17 @@ func TestCompositeCursorVariableIsRetransmitted(t *testing.T) {
 	}
 }
 
-// A connection that is not in the meeting reaches the same retransmission when the operation name,
-// which the client chooses, is one of those allowed for connections not in the meeting.
+// A connection that is not in the meeting reaches the same retransmission when the field the
+// subscription selects is one of those allowed for connections not in the meeting.
 func TestCompositeCursorVariableNotInMeeting(t *testing.T) {
 	setLimits(t, 5000, 6)
+	allowBeforeJoining(t, "x_stream")
 	l := startWriterLoop(t)
 	l.bc.Lock()
 	l.bc.CurrentlyInMeeting = false
 	l.bc.Unlock()
 
-	operationName := config.AllowedSubscriptionsForNotInMeetingUsers[0]
+	operationName := "AnyName"
 	query := "subscription " + operationName + "($c: jsonb) { x_stream(cursor: {initial_value: {createdAt: $c}}, batch_size: 1) { createdAt } }"
 	if forwarded, refusal := l.send(t, loopSubscribeNamed("q1", operationName, query, map[string]any{"c": []any{1, 2}})); forwarded == "" {
 		t.Fatalf("precondition: the subscription must be forwarded, got %q", refusal)
@@ -290,5 +292,64 @@ func TestCompositeCursorVariableNotInMeeting(t *testing.T) {
 	case <-l.bc.FromBrowserToHasuraChannel.ReceiveChannel():
 	case <-time.After(5 * time.Second):
 		t.Fatal("the subscription was not retransmitted")
+	}
+}
+
+// allowBeforeJoining adds root fields to those allowed before joining, for one test.
+func allowBeforeJoining(t *testing.T, fields ...string) {
+	t.Helper()
+	original := config.AllowedRootFieldsBeforeJoining
+	config.AllowedRootFieldsBeforeJoining = append(slices.Clone(original), fields...)
+	t.Cleanup(func() { config.AllowedRootFieldsBeforeJoining = original })
+}
+
+// Before joining, what decides is the field an operation reads, not its name: user_current is sent
+// to Hasura under any operation name.
+func TestNotInMeetingAnyNameReadingUserCurrentIsForwarded(t *testing.T) {
+	setLimits(t, 5000, 6)
+	l := startWriterLoop(t)
+	l.bc.Lock()
+	l.bc.CurrentlyInMeeting = false
+	l.bc.Unlock()
+
+	for i, name := range []string{"ConformanceUserCurrent", "userCurrentSubscription"} {
+		query := "subscription " + name + " { user_current { userId authToken joined } }"
+		if forwarded, refusal := l.send(t, loopSubscribeNamed(fmt.Sprint("q", i), name, query, nil)); forwarded == "" {
+			t.Errorf("%s: user_current was not forwarded before joining, got %q", name, refusal)
+		}
+	}
+}
+
+// Before joining, an operation that reads another field is not sent, whatever its name, and is sent
+// once the user is in the meeting.
+func TestNotInMeetingOtherFieldsWaitForJoining(t *testing.T) {
+	setLimits(t, 5000, 6)
+	l := startWriterLoop(t)
+	l.bc.Lock()
+	l.bc.CurrentlyInMeeting = false
+	l.bc.Unlock()
+
+	// Named as an html5 operation allowed before joining used to be: the name no longer matters.
+	query := "subscription userCurrentSubscription { user { userId name } }"
+	l.bc.FromBrowserToHasuraChannel.SendWait(context.Background(), asTheReaderSends(loopSubscribeNamed("q1", "userCurrentSubscription", query, nil)))
+	select {
+	case f := <-l.forwarded:
+		t.Fatalf("user was sent to Hasura before joining: %s", f)
+	case e := <-l.bc.FromHasuraToBrowserChannel.ReceiveChannel():
+		t.Fatalf("expected no reply before joining, got %s", e)
+	case <-time.After(500 * time.Millisecond):
+	}
+
+	l.bc.Lock()
+	l.bc.CurrentlyInMeeting = true
+	l.bc.Unlock()
+	l.hc.ContextCancelFunc()
+	l.wg.Wait()
+	retransmiter.RetransmitSubscriptionStartMessages(&common.HasuraConnection{Id: "HC2", BrowserConn: l.bc, Context: context.Background()})
+
+	select {
+	case <-l.bc.FromBrowserToHasuraChannel.ReceiveChannel():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the subscription held before joining was not sent once the user was in the meeting")
 	}
 }

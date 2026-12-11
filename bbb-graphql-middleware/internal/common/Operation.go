@@ -65,6 +65,9 @@ type Operation struct {
 	Document *ast.Document
 	// ParseError is why Document is nil when the parse was attempted.
 	ParseError error
+	// RootFields are the fields the operation selects at its root, by name (not alias), through
+	// fragments, each once. Nil when the operation was not decided from the document.
+	RootFields []string
 }
 
 // NameOr is the name of the operation: the name decided from the document, or, when there is
@@ -112,7 +115,7 @@ func decideOperation(query string, operationName string) Operation {
 		return operation
 	}
 
-	operation := Operation{FromDocument: true, Document: document}
+	operation := Operation{FromDocument: true, Document: document, RootFields: rootFields(document, selected.SelectionSet)}
 	if selected.Name != nil {
 		operation.Name = selected.Name.Value
 	}
@@ -316,6 +319,21 @@ func eachField(document *ast.Document, selectionSet *ast.SelectionSet, fragments
 			}
 		}
 	}
+}
+
+// rootFields lists the fields a selection set selects at its root, through inline fragments and
+// fragment spreads, by name rather than alias, each once.
+func rootFields(document *ast.Document, selectionSet *ast.SelectionSet) []string {
+	var fragments []string
+	fields := []string{}
+	eachField(document, selectionSet, &fragments, func(field *ast.Field) bool {
+		if field.Name != nil && !slices.Contains(fields, field.Name.Value) {
+			fields = append(fields, field.Name.Value)
+		}
+		return false // the root only
+	})
+
+	return fields
 }
 
 // operationFromText is the type the start of the query text gives, as the middleware decided it
