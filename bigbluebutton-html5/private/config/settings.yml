@@ -195,8 +195,10 @@ public:
       # Pre-check the "Propagate the current lock settings" option
       inheritLockSettingsByDefault: false
       # Minimum number of breakout rooms that can be created
+      # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
       breakoutRoomMinimum: 2
       # Maximum number of breakout rooms that can be created
+      # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
       breakoutRoomLimit: 16
       # Allow the presenter role to manage presentations inside breakout rooms
       allowPresentationManagementInBreakouts: true
@@ -658,7 +660,9 @@ public:
   poll:
     enabled: true
     allowCustomResponseInput: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     maxCustom: 5
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     maxTypedAnswerLength: 45
     chatMessage: true
     quickPollConfirmationStep: true
@@ -671,6 +675,7 @@ public:
     # Enforced by akka-apps, which is authoritative. bbb-graphql-actions applies
     # a separate transport ceiling first (CAPTION_TEXT_CEILING in its config.ts,
     # default 65536), so raising this above that ceiling has no effect.
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     maxTextLength: 8192
     font:
       color: '#ffffff'
@@ -825,7 +830,9 @@ public:
     itemsPerPage: 100
     enableSaveAndCopyPublicChat: true
     startClosed: false
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     min_message_length: 1
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     max_message_length: 5000
     type_system: SYSTEM_MESSAGE
     type_public: PUBLIC_ACCESS
@@ -854,6 +861,7 @@ public:
     # e.g.: disableEmojis: ['grin','laughing']
     # use the id of the emojis from https://raw.githubusercontent.com/missive/emoji-mart/16978d04a766eec6455e2e8bb21cd8dc0b3c7436/packages/emoji-mart-data/sets/1/all.json
     disableEmojis: []
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     markdownImageAllowed: false
     # available options for toolbar: reply, edit, delete, reactions, pin
     # example: ['reply', 'delete']
@@ -864,6 +872,7 @@ public:
     enabled: false # Enables an auxiliary sidebar content panel in the UI.
   userReaction:
     enabled: true
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     expire: 30
     reactions:
       - id: 'smiley'
@@ -1284,6 +1293,7 @@ public:
     # limit number of annotations per slide
     maxNumberOfAnnotations: 300
     # Limit the number of users who can interact with the whiteboard
+    # Set by the server (akka-apps serverOwnedClientSettings); a value here is not used.
     maxNumberOfActiveUsers: 25
     # This is the number of times we can press undo (plus 100 providing a safe margin for some shapes with extra entries)
     # default value is 400, adjusted for maxNumberOfAnnotations being 300

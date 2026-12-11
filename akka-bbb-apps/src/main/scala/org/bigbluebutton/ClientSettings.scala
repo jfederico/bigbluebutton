@@ -76,6 +76,10 @@ object ClientSettings extends SystemConfiguration {
 
     //Remove `:private` once it's used only by HTML5 client's internal configs
     clientSettingsFromFile -= "private"
+
+    // The values the server owns (application.conf, serverOwnedClientSettings) replace the files'.
+    clientSettingsFromFile = ServerOwnedClientSettings.applyTo(clientSettingsFromFile, ServerOwnedClientSettings.server)
+    logger.info("Client settings the server owns: {}", ServerOwnedClientSettings.paths(ServerOwnedClientSettings.server).mkString(", "))
   }
 
   private def logOverrideIssues(issues: List[ConfigOverrideIssue], source: String): Unit = {
