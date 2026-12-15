@@ -59,8 +59,13 @@ runs:
       with:
         path: /var/cache/apt/archives
         key: ${{ runner.os }}-apt-${{ hashFiles('bigbluebutton-config/bigbluebutton-release') }}
+        # Fall back to the newest apt cache of any branch this run can read (a PR reads its base and the
+        # default branch): most packages are the same, and apt downloads only those that differ. Without
+        # it, a branch whose bigbluebutton-release differs from every saved cache downloads every package,
+        # which on a slow mirror runs the install past its timeout.
         restore-keys: |
               ${{ runner.os }}-apt-${{ hashFiles('bigbluebutton-config/bigbluebutton-release') }}
+              ${{ runner.os }}-apt-
     - name: Generate CA
       shell: bash
       run: |

@@ -756,6 +756,138 @@ jobs:
             ${{ runner.os }}-playwright-shard-timings-v1-${{ env.BBB_RELEASE_SERIES }}-
       - name: Merge shard timings into rolling average
         run: node bigbluebutton-tests/playwright/core/scripts/balancePlaywrightShards.js merge bigbluebutton-tests/playwright/.shard-timings.json downloaded-shard-logs
+  # The client contract's conformance suite (github.com/<CLIENT_CONTRACT_REPO>), against the
+  # server this pipeline built: the API as it is (conformance) and the proposed server changes
+  # (proposal tests). Runs only where the repository variable CLIENT_CONTRACT_REPO names the
+  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.12), and the secret
+  # CLIENT_CONTRACT_TOKEN reads it when it is private.
+  client-contract:
+    needs:
+      - unify-artifacts
+      - bbb-libreoffice-image
+    if: vars.CLIENT_CONTRACT_REPO != '' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all')
+    runs-on: ${{ vars.CI_HEAVY_RUNNER || 'ubuntu-24.04' }}
+    env:
+      BBB_URL: https://bbb-ci.test/bigbluebutton/
+      BBB_SECRET: bbbci
+      NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/bbb-dev/bbb-dev-ca.crt
+    steps:
+      - name: Checkout PR's source merged into its target branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          ref: refs/pull/${{ github.event.number }}/merge
+      - name: Checkout commit/branch
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - name: Install BBB
+        timeout-minutes: 60
+        uses: ./.github/actions/install-bbb
+        with:
+          # Two clients a join may name (#7, #13): the proposal tests check that each gets its own URL.
+          bbb-web-properties: |
+            allowedClientUrls=conformance=https://bbb-ci.test/html5client/?client=conformance,meet=/meet/
+      - name: Give akka-apps the server-owned values the proposal tests expect (#8, #15, #21, #44)
+        run: |
+          # They differ from html5's settings.yml on purpose, so a test can tell whose value the server used.
+          sudo tee -a /etc/bigbluebutton/bbb-apps-akka.conf > /dev/null << 'EOF'
+          connectionStatus { heartbeatIntervalMs = 4000, rttWarningMs = 300, rttDangerMs = 600, rttCriticalMs = 900 }
+          serverOwnedClientSettings { public.chat.max_message_length = 300, public.poll.maxCustom = 3, public.chat.announcePresenterChangeInChat = false, public.timer.enabled = false, public.app.remainingTimeThresholdInMinutes = 30 }
+          apps.disconnectedUserGraceSec = 30
+          EOF
+          sudo systemctl restart bbb-apps-akka
+      - name: Wait until akka-apps knows new meetings
+        timeout-minutes: 5
+        run: |
+          # bbb-web answers create and join from its own memory and tells akka-apps through Redis. A create
+          # sent while akka-apps is still starting is lost: bbb-web keeps the meeting, akka-apps never learns
+          # of it, and a client of it is refused with meeting_not_found. A second create of the same meeting
+          # does not tell akka-apps again. So try a new meeting each time, until akka-apps authorizes its
+          # session on /userInfo, which is what bbb-graphql-middleware asks when a client connects.
+          sign() { printf '%s' "$1$2$BBB_SECRET" | sha256sum | cut -d' ' -f1; }
+          for n in $(seq 1 60); do
+            id="client-contract-ready-$n"
+            q="meetingID=${id}&name=ready"
+            if curl -fsS -m 10 "${BBB_URL}api/create?${q}&checksum=$(sign create "$q")" | grep -q '<returncode>SUCCESS'; then
+              j="meetingID=${id}&fullName=ready&role=MODERATOR&redirect=false"
+              token=$(curl -fsS -m 10 "${BBB_URL}api/join?${j}&checksum=$(sign join "$j")" | grep -o '<session_token>[^<]*' | cut -d'>' -f2 || true)
+              ok=
+              for i in 1 2 3 4 5; do
+                if [ -n "$token" ] && curl -fsS -m 5 -H "x-session-token: ${token}" http://127.0.0.1:8901/userInfo | grep -q '"response":"authorized"'; then
+                  ok=1; break
+                fi
+                sleep 1
+              done
+              e="meetingID=${id}"
+              curl -fsS -m 10 "${BBB_URL}api/end?${e}&checksum=$(sign end "$e")" > /dev/null || true
+              if [ -n "$ok" ]; then echo "akka-apps knew meeting ${id}"; exit 0; fi
+            fi
+            sleep 3
+          done
+          echo "akka-apps never knew a new meeting"; exit 1
+      - name: Check out the client contract
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.CLIENT_CONTRACT_REPO }}
+          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.12' }}
+          token: ${{ secrets.CLIENT_CONTRACT_TOKEN || github.token }}
+          path: client-contract
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Conformance (the API as it is)
+        shell: bash  # -eo pipefail: a failing test fails the step through tee
+        working-directory: client-contract/conformance
+        run: npm test 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-conformance.txt"
+      - name: Proposal tests (the proposed server changes)
+        if: success() || failure()
+        shell: bash  # -eo pipefail: a failing test fails the step through tee
+        working-directory: client-contract/conformance
+        env:
+          BBB_CONFORMANCE_CLIENT_2: meet=/meet/
+        run: npm run test:proposals 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-proposals.txt"
+      # Last, because they stop akka-apps, which ends every meeting: the proposal tests for #40 and
+      # #42 run only when given the commands that stop and start akka-apps, and are skipped above.
+      - name: Let the #46 test call into FreeSWITCH
+        if: success() || failure()
+        run: |
+          # fs_cli with the event-socket password, which the script reads and never prints.
+          sudo tee /usr/local/bin/conformance-fs-cli > /dev/null << 'EOF'
+          #!/bin/sh
+          exec sudo /opt/freeswitch/bin/fs_cli -p "$(sudo grep -oP 'name="password" value="\K[^"]+' /opt/freeswitch/etc/freeswitch/autoload_configs/event_socket.conf.xml)" -x "$1"
+          EOF
+          sudo chmod +x /usr/local/bin/conformance-fs-cli
+          conformance-fs-cli status | head -2
+          conformance-fs-cli "load mod_loopback"
+      - name: Proposal tests that stop akka-apps (#40, #42, #46)
+        if: success() || failure()
+        shell: bash  # -eo pipefail: a failing test fails the step through tee
+        working-directory: client-contract/conformance
+        env:
+          BBB_CONFORMANCE_STOP_AKKA: sudo systemctl stop bbb-apps-akka
+          BBB_CONFORMANCE_START_AKKA: sudo systemctl start bbb-apps-akka
+          BBB_CONFORMANCE_VOICE_CALL: conformance-fs-cli "originate loopback/echo/default/inline &conference({voiceConf})"
+          BBB_CONFORMANCE_VOICE_MEMBERS: conformance-fs-cli "conference {voiceConf} list count"
+          BBB_CONFORMANCE_VOICE_HANGUP: conformance-fs-cli "conference {voiceConf} hup all"
+        run: node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit tests/proposals/issue-40-retryable-init-errors.test.mjs tests/proposals/issue-42-akka-restart-meetings.test.mjs tests/proposals/issue-46-restart-voice-conference.test.mjs 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-akka-stopped.txt"
+      - if: always()
+        name: Upload the test output
+        uses: actions/upload-artifact@v6
+        with:
+          name: client-contract
+          path: client-contract-*.txt
+          if-no-files-found: ignore
+      - if: failure()
+        name: Prepare artifacts
+        uses: ./.github/actions/prepare-artifacts
+      - if: failure()
+        name: Upload bbb-logs artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: client-contract-bbb-logs
+          path: ./bbb-logs.tar.gz
   push-debs-to-package-repo:
     needs: unify-artifacts
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
