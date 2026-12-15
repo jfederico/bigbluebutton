@@ -645,6 +645,95 @@ jobs:
         with:
           path: ~/.cache/ms-playwright/
           key: ${{ steps.cache.outputs.cache-primary-key }}
+  # The client contract's conformance suite (github.com/<CLIENT_CONTRACT_REPO>), against the
+  # server this pipeline built: the API as it is (conformance) and the proposed server changes
+  # (proposal tests). Runs only where the repository variable CLIENT_CONTRACT_REPO names the
+  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.0), and the secret
+  # CLIENT_CONTRACT_TOKEN reads it when it is private.
+  client-contract:
+    needs:
+      - unify-artifacts
+      - bbb-libreoffice-image
+    if: vars.CLIENT_CONTRACT_REPO != '' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all')
+    runs-on: ${{ vars.CI_HEAVY_RUNNER || 'ubuntu-24.04' }}
+    env:
+      BBB_URL: https://bbb-ci.test/bigbluebutton/
+      BBB_SECRET: bbbci
+      NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/bbb-dev/bbb-dev-ca.crt
+    steps:
+      - name: Checkout PR's source merged into its target branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          ref: refs/pull/${{ github.event.number }}/merge
+      - name: Checkout commit/branch
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+      - name: Install BBB
+        timeout-minutes: 60
+        uses: ./.github/actions/install-bbb
+        with:
+          # Two clients a join may name (#7, #13): the proposal tests check that each gets its own URL.
+          bbb-web-properties: |
+            allowedClientUrls=conformance=https://bbb-ci.test/html5client/?client=conformance,meet=/meet/
+      - name: Give akka-apps the server-owned values the proposal tests expect (#8, #15, #21)
+        run: |
+          # They differ from html5's settings.yml on purpose, so a test can tell whose value the server used.
+          sudo tee -a /etc/bigbluebutton/bbb-apps-akka.conf > /dev/null << 'EOF'
+          connectionStatus { heartbeatIntervalMs = 4000, rttWarningMs = 300, rttDangerMs = 600, rttCriticalMs = 900 }
+          serverOwnedClientSettings { public.chat.max_message_length = 300, public.poll.maxCustom = 3, public.chat.announcePresenterChangeInChat = false, public.timer.enabled = false, public.app.remainingTimeThresholdInMinutes = 30 }
+          EOF
+          sudo systemctl restart bbb-apps-akka
+      - name: Wait until the server creates meetings
+        timeout-minutes: 5
+        run: |
+          # Right after a restart, bbb-web answers before akka-apps has registered.
+          sign() { printf '%s' "$1$2$BBB_SECRET" | sha256sum | cut -d' ' -f1; }
+          q="meetingID=client-contract-ready&name=ready"
+          until curl -fsS "${BBB_URL}api/create?${q}&checksum=$(sign create "$q")" | grep -q '<returncode>SUCCESS'; do
+            sleep 5
+          done
+          e="meetingID=client-contract-ready"
+          curl -fsS "${BBB_URL}api/end?${e}&checksum=$(sign end "$e")" > /dev/null
+      - name: Check out the client contract
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.CLIENT_CONTRACT_REPO }}
+          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.0' }}
+          token: ${{ secrets.CLIENT_CONTRACT_TOKEN || github.token }}
+          path: client-contract
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Conformance (the API as it is)
+        shell: bash  # -eo pipefail: a failing test fails the step through tee
+        working-directory: client-contract/conformance
+        run: npm test 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-conformance.txt"
+      - name: Proposal tests (the proposed server changes)
+        if: success() || failure()
+        shell: bash  # -eo pipefail: a failing test fails the step through tee
+        working-directory: client-contract/conformance
+        env:
+          BBB_CONFORMANCE_CLIENT_2: meet=/meet/
+        run: npm run test:proposals 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-proposals.txt"
+      - if: always()
+        name: Upload the test output
+        uses: actions/upload-artifact@v6
+        with:
+          name: client-contract
+          path: client-contract-*.txt
+          if-no-files-found: ignore
+      - if: failure()
+        name: Prepare artifacts
+        uses: ./.github/actions/prepare-artifacts
+      - if: failure()
+        name: Upload bbb-logs artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: client-contract-bbb-logs
+          path: ./bbb-logs.tar.gz
   push-debs-to-package-repo:
     needs: unify-artifacts
     if: github.event_name == 'push'
