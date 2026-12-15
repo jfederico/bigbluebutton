@@ -686,14 +686,22 @@ jobs:
           serverOwnedClientSettings { public.chat.max_message_length = 300, public.poll.maxCustom = 3, public.chat.announcePresenterChangeInChat = false, public.timer.enabled = false, public.app.remainingTimeThresholdInMinutes = 30 }
           EOF
           sudo systemctl restart bbb-apps-akka
-      - name: Wait until the server creates meetings
+      - name: Wait until akka-apps knows new meetings
         timeout-minutes: 5
         run: |
-          # Right after a restart, bbb-web answers before akka-apps has registered.
+          # bbb-web answers create and join from its own memory. Right after akka-apps restarts, it registers a
+          # new meeting seconds later, and a client that connects before then is refused with
+          # meeting_not_found. So wait until akka-apps authorizes a session of a new meeting on /userInfo,
+          # which is what bbb-graphql-middleware asks when a client connects.
           sign() { printf '%s' "$1$2$BBB_SECRET" | sha256sum | cut -d' ' -f1; }
           q="meetingID=client-contract-ready&name=ready"
           until curl -fsS "${BBB_URL}api/create?${q}&checksum=$(sign create "$q")" | grep -q '<returncode>SUCCESS'; do
             sleep 5
+          done
+          j="meetingID=client-contract-ready&fullName=ready&role=MODERATOR&redirect=false"
+          token=$(curl -fsS "${BBB_URL}api/join?${j}&checksum=$(sign join "$j")" | grep -o '<session_token>[^<]*' | cut -d'>' -f2)
+          until curl -fsS -H "x-session-token: ${token}" http://127.0.0.1:8901/userInfo | grep -q '"response":"authorized"'; do
+            sleep 2
           done
           e="meetingID=client-contract-ready"
           curl -fsS "${BBB_URL}api/end?${e}&checksum=$(sign end "$e")" > /dev/null
