@@ -4,13 +4,27 @@ import org.bigbluebutton.common2.msgs._
 import org.bigbluebutton.core.apps.groupchats.GroupChatApp
 import org.bigbluebutton.core.db.ChatMessageDAO
 import org.bigbluebutton.core.domain.MeetingState2x
-import org.bigbluebutton.core.models.RegisteredUsers
+import org.bigbluebutton.core.models.{ CallModeratorCooldown, RegisteredUsers }
 import org.bigbluebutton.core.running.{ MeetingActor, OutMsgRouter }
 
 trait BreakoutRoomCallModeratorMsgHdlr {
   this: MeetingActor =>
 
   val outGW: OutMsgRouter
+
+  // The last call of each user, so a user posts at most once per cooldown, as in html5.
+  private val callModeratorCooldown = new CallModeratorCooldown
+
+  private def callModeratorAllowed(userId: String): Boolean = {
+    val allowed = callModeratorCooldown.allow(userId, System.currentTimeMillis(), breakoutCallModeratorCooldownSec * 1000L)
+    if (!allowed) {
+      log.info(
+        "Ignoring breakout call moderator from user {} in meeting {}: within the {}s cooldown",
+        userId, liveMeeting.props.meetingProp.intId, breakoutCallModeratorCooldownSec
+      )
+    }
+    allowed
+  }
 
   def handleBreakoutRoomCallModeratorMsg(msg: BreakoutRoomCallModeratorReqMsg, state: MeetingState2x): MeetingState2x = {
 
@@ -23,6 +37,7 @@ trait BreakoutRoomCallModeratorMsgHdlr {
 
       for {
         senderUser <- RegisteredUsers.findWithUserId(msg.header.userId, liveMeeting.registeredUsers)
+        if callModeratorAllowed(msg.header.userId)
       } yield {
         val msgMeta = Map(
           "senderMeetingId" -> breakoutRoomId,
@@ -49,6 +64,7 @@ trait BreakoutRoomCallModeratorMsgHdlr {
         room <- breakoutModel.rooms.get(msg.body.breakoutRoomId)
         senderUser <- RegisteredUsers.findWithUserId(msg.header.userId, liveMeeting.registeredUsers)
         if room.assignedUsers.contains(msg.header.userId)
+        if callModeratorAllowed(msg.header.userId)
       } yield {
         val roomName = room.shortName
         val msgMeta = Map(
