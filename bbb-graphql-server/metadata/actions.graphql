@@ -212,7 +212,7 @@ type Mutation {
 
 type Mutation {
   chatSetTyping(
-    chatId: String
+    chatId: String!
   ): Boolean
 }
 
@@ -437,7 +437,7 @@ type Mutation {
 type Mutation {
   pollSubmitUserVote(
     pollId: String!
-    answerIds: [Int]
+    answerIds: [Int]!
   ): Boolean
 }
 
@@ -718,7 +718,7 @@ type Mutation {
 
 type Mutation {
   userUnmuteRequestAnswer(
-    userId: String
+    userId: String!
   ): Boolean
 }
 
