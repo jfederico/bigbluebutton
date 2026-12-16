@@ -1,0 +1,16 @@
+#!/bin/sh
+# apt-update: apt-get update, tried again when an index does not match its Release file.
+# Ubuntu's mirrors behind one name can serve different generations of the archive for a while
+# after a publish (one IP the new Release, another the old Packages): apt then refuses the index
+# with "File has unexpected size ... Mirror sync in progress?". Each try opens new connections,
+# so a later one usually gets a consistent set.
+set -e
+for i in 1 2 3 4 5 6; do
+  if apt-get update; then
+    exit 0
+  fi
+  [ "$i" = 6 ] && break
+  echo "apt-update: try $i failed, again in $((i * 10))s" >&2
+  sleep $((i * 10))
+done
+exit 1

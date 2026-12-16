@@ -94,6 +94,8 @@ type Mutation {
 type Mutation {
   cameraBroadcastStart(
     stream: String!
+    contentType: String!
+    hasAudio: Boolean
   ): Boolean
 }
 
@@ -202,7 +204,10 @@ type Mutation {
 }
 
 type Mutation {
-  chatSetLastSeen: Boolean
+  chatSetLastSeen(
+    chatId: String!
+    lastSeenAt: String!
+  ): Boolean
 }
 
 type Mutation {
@@ -213,6 +218,7 @@ type Mutation {
 
 type Mutation {
   chatSetVisible(
+    chatId: String!
     visible: Boolean!
   ): Boolean
 }
@@ -513,6 +519,13 @@ type Mutation {
 }
 
 type Mutation {
+  presentationSetFitToWidth(
+    pageId: String!
+    fitToWidth: Boolean!
+  ): Boolean
+}
+
+type Mutation {
   presentationSetUploadCompletionNotified(
     presentationId: String!
   ): Boolean
@@ -612,6 +625,7 @@ type Mutation {
   userJoinMeeting(
     authToken: String!
     clientType: String!
+    clientIsMobile: Boolean!
   ): Boolean
 }
 
@@ -651,6 +665,7 @@ type Mutation {
 
 type Mutation {
   userSetConnectionAlive(
+    serverRequestId: String!
     clientSessionUUID: String!
     networkRttInMs: Float!
     applicationRttInMs: Float
@@ -663,6 +678,10 @@ type Mutation {
     userId: String!
     deafened: Boolean!
   ): Boolean
+}
+
+type Mutation {
+  userSetEchoTestRunning: Boolean
 }
 
 type Mutation {
