@@ -648,7 +648,7 @@ jobs:
   # The client contract's conformance suite (github.com/<CLIENT_CONTRACT_REPO>), against the
   # server this pipeline built: the API as it is (conformance) and the proposed server changes
   # (proposal tests). Runs only where the repository variable CLIENT_CONTRACT_REPO names the
-  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.1), and the secret
+  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.2), and the secret
   # CLIENT_CONTRACT_TOKEN reads it when it is private.
   client-contract:
     needs:
@@ -686,22 +686,40 @@ jobs:
           serverOwnedClientSettings { public.chat.max_message_length = 300, public.poll.maxCustom = 3, public.chat.announcePresenterChangeInChat = false, public.timer.enabled = false, public.app.remainingTimeThresholdInMinutes = 30 }
           EOF
           sudo systemctl restart bbb-apps-akka
-      - name: Wait until the server creates meetings
+      - name: Wait until akka-apps knows new meetings
         timeout-minutes: 5
         run: |
-          # Right after a restart, bbb-web answers before akka-apps has registered.
+          # bbb-web answers create and join from its own memory and tells akka-apps through Redis. A create
+          # sent while akka-apps is still starting is lost: bbb-web keeps the meeting, akka-apps never learns
+          # of it, and a client of it is refused with meeting_not_found. A second create of the same meeting
+          # does not tell akka-apps again. So try a new meeting each time, until akka-apps authorizes its
+          # session on /userInfo, which is what bbb-graphql-middleware asks when a client connects.
           sign() { printf '%s' "$1$2$BBB_SECRET" | sha256sum | cut -d' ' -f1; }
-          q="meetingID=client-contract-ready&name=ready"
-          until curl -fsS "${BBB_URL}api/create?${q}&checksum=$(sign create "$q")" | grep -q '<returncode>SUCCESS'; do
-            sleep 5
+          for n in $(seq 1 60); do
+            id="client-contract-ready-$n"
+            q="meetingID=${id}&name=ready"
+            if curl -fsS -m 10 "${BBB_URL}api/create?${q}&checksum=$(sign create "$q")" | grep -q '<returncode>SUCCESS'; then
+              j="meetingID=${id}&fullName=ready&role=MODERATOR&redirect=false"
+              token=$(curl -fsS -m 10 "${BBB_URL}api/join?${j}&checksum=$(sign join "$j")" | grep -o '<session_token>[^<]*' | cut -d'>' -f2 || true)
+              ok=
+              for i in 1 2 3 4 5; do
+                if [ -n "$token" ] && curl -fsS -m 5 -H "x-session-token: ${token}" http://127.0.0.1:8901/userInfo | grep -q '"response":"authorized"'; then
+                  ok=1; break
+                fi
+                sleep 1
+              done
+              e="meetingID=${id}"
+              curl -fsS -m 10 "${BBB_URL}api/end?${e}&checksum=$(sign end "$e")" > /dev/null || true
+              if [ -n "$ok" ]; then echo "akka-apps knew meeting ${id}"; exit 0; fi
+            fi
+            sleep 3
           done
-          e="meetingID=client-contract-ready"
-          curl -fsS "${BBB_URL}api/end?${e}&checksum=$(sign end "$e")" > /dev/null
+          echo "akka-apps never knew a new meeting"; exit 1
       - name: Check out the client contract
         uses: actions/checkout@v5
         with:
           repository: ${{ vars.CLIENT_CONTRACT_REPO }}
-          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.1' }}
+          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.2' }}
           token: ${{ secrets.CLIENT_CONTRACT_TOKEN || github.token }}
           path: client-contract
       - uses: actions/setup-node@v5
