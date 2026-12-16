@@ -16,7 +16,8 @@ FROM ${LIBREOFFICE_IMAGE} AS libreoffice
 FROM ubuntu:24.04 AS base
 ENV TZ=UTC LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 ARG BBB_UID=2000
-RUN apt-get update \
+COPY --chmod=755 images/apt-update /usr/local/bin/apt-update
+RUN apt-update \
  && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g "$BBB_UID" bigbluebutton \
@@ -62,7 +63,7 @@ FROM base AS bbb-web
 # Recommends (poppler, ghostscript); bbb-libreoffice-docker's fonts, which
 # its converter uses from the host; and the libraries LibreOffice needs
 # that its image installs.
-RUN apt-get update \
+RUN apt-update \
  && apt-get install -y --no-install-recommends openjdk-21-jre-headless zip unzip imagemagick \
       libmagickcore-6.q16-7-extra poppler-utils ghostscript psmisc fonts-crosextra-carlito \
       fonts-crosextra-caladea fonts-noto file potrace \
@@ -105,7 +106,7 @@ HEALTHCHECK --interval=5s --timeout=5s --start-period=180s \
 
 # akka-apps, started as bbb-apps-akka.service starts it.
 FROM base AS akka-apps
-RUN apt-get update \
+RUN apt-update \
  && apt-get install -y --no-install-recommends openjdk-21-jre-headless \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,from=debs,target=/debs unpack 'bbb-apps-akka_*.deb' \
@@ -138,7 +139,7 @@ HEALTHCHECK --interval=2s --timeout=5s --start-period=60s \
 # metadata applied at start. netbase, which every server has, gives the
 # engine's HTTP client the tcp protocol (/etc/protocols) for its webhook.
 FROM base AS hasura
-RUN apt-get update \
+RUN apt-update \
  && apt-get install -y --no-install-recommends libkrb5-3 libpq5 libnuma1 unixodbc-dev netbase \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,from=debs,target=/debs unpack 'bbb-graphql-server_*.deb' \
@@ -209,7 +210,7 @@ HEALTHCHECK --interval=2s --timeout=5s --start-period=30s \
 # bbb-web's locations, and the middleware's /graphql location, its cache
 # zone and the Hasura load balancer on 127.0.0.1:8185.
 FROM base AS nginx
-RUN apt-get update \
+RUN apt-update \
  && apt-get install -y --no-install-recommends nginx \
  && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
 RUN --mount=type=bind,from=debs,target=/debs \
