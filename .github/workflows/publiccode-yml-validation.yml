@@ -1,6 +1,12 @@
 name: publiccode.yml validation
 
-on: [pull_request]
+# Only when publiccode.yml changes: the action builds its image from Docker Hub, which at times
+# refuses GitHub's runners (429, too many failed logins), failing PRs that do not touch the file
+# it checks.
+on:
+  pull_request:
+    paths:
+      - publiccode.yml
 
 jobs:
   publiccode_yml_validation:
