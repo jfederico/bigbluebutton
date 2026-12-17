@@ -25,7 +25,7 @@ export const GET_CHAT_DATA = gql`
 `;
 
 export const CLOSE_PRIVATE_CHAT_MUTATION = gql`
-  mutation UpdateChatVisible($chatId: String, $visible: Boolean) {
+  mutation UpdateChatVisible($chatId: String!, $visible: Boolean!) {
     chatSetVisible(
       chatId: $chatId
       visible: $visible
