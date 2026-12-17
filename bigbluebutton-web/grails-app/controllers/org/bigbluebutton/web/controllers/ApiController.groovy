@@ -308,6 +308,8 @@ class ApiController {
           // trying to create a conference a second time, return success, but give extra info
           // Ignore pre-uploaded presentations. We only allow uploading of presentation once.
           //uploadDocuments(existing);
+          // akka-apps may not know the meeting: it may have missed its create while it was down.
+          meetingService.resendCreateMeeting(existing)
           respondWithConference(existing, "duplicateWarning", "This conference was already in existence and may currently be in progress.");
         } else {
           invalid("idNotUnique", "A meeting already exists with that meeting ID.  Please use a different meeting ID.");

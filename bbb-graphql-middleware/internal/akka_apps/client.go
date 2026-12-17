@@ -16,6 +16,10 @@ import (
 var sessionVarsHookUrl = config.GetConfig().SessionVarsHook.Url
 
 var internalError = fmt.Errorf("server internal error")
+
+// errNotConfigured is returned without asking akka-apps, when session_vars_hook.url is not set. It
+// shares internal_error with internalError but, unlike it, is not transient.
+var errNotConfigured = fmt.Errorf("config session_vars_hook.url not set")
 var internalErrorId = "internal_error"
 
 // IsInternalError reports whether err means akka-apps could not be asked: it was unreachable, or
@@ -33,7 +37,7 @@ func AkkaAppsGetSessionVariablesFrom(browserConnectionId string, sessionToken st
 
 	result := common.HookRequestOk
 	switch {
-	case err == internalError:
+	case err == internalError || err == errNotConfigured:
 		result = common.HookRequestError
 	case err != nil:
 		result = common.HookRequestUnauthorized
@@ -58,7 +62,7 @@ func getSessionVariables(browserConnectionId string, sessionToken string, client
 	// Check if the session_vars hook URL is set.
 	if sessionVarsHookUrl == "" {
 		log.Error("Config session_vars_hook.url not set")
-		return nil, internalError, internalErrorId
+		return nil, errNotConfigured, internalErrorId
 	}
 
 	log.Trace("Get user session vars from: " + sessionVarsHookUrl + "?sessionToken=" + sessionToken)
