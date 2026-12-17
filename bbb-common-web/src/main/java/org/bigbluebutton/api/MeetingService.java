@@ -691,6 +691,19 @@ public class MeetingService implements MessageListener {
 
     log.info(" --analytics-- data={}", logStr);
 
+    sendCreateMeeting(m);
+  }
+
+  /**
+   * Sends the create of a meeting this service runs to akka-apps again. akka-apps ignores it for a meeting
+   * it runs, and creates one it does not know: one whose create it missed while it was down.
+   */
+  public void resendCreateMeeting(Meeting m) {
+    log.info("Sending the create of meeting {} to akka-apps again.", m.getInternalId());
+    sendCreateMeeting(m);
+  }
+
+  private void sendCreateMeeting(Meeting m) {
     gw.createMeeting(m.getInternalId(), m.getExternalId(), m.getParentMeetingId(), m.getName(), m.isRecord(),
             m.getTelVoice(), m.getDuration(), m.getAutoStartRecording(), m.getAllowStartStopRecording(),
             m.getSharedNotesInitialContentJson(), m.getSharedNotesInitialContentMarkdown(), m.getRecordFullDurationMedia(),

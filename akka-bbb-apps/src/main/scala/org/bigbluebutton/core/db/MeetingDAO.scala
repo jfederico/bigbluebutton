@@ -228,6 +228,16 @@ object MeetingDAO {
     )
   }
 
+  // The IDs of the meetings not ended in the database, or None if they could not be read in time.
+  def findNotEnded(): Option[Seq[String]] = {
+    scala.util.Try(
+      scala.concurrent.Await.result(
+        DatabaseConnection.db.run(TableQuery[MeetingDbTableDef].filter(_.endedAt.isEmpty).map(_.meetingId).result),
+        scala.concurrent.duration.Duration(30, java.util.concurrent.TimeUnit.SECONDS)
+      )
+    ).toOption
+  }
+
   def setAllMeetingsEnded(endedReasonCode: String, endedBy: String) = {
     DatabaseConnection.enqueue(
       TableQuery[MeetingDbTableDef]

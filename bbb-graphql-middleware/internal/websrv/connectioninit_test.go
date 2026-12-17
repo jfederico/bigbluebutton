@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"bbb-graphql-middleware/internal/common"
+
 	"github.com/coder/websocket"
 )
 
@@ -152,6 +154,17 @@ func TestConnectionWithoutInitIsReleasedAfterTheInitTimeout(t *testing.T) {
 	connectionInitTimeout = time.Second
 	t.Cleanup(func() { connectionInitTimeout = previous })
 
+	// Held for the test: a handler that goes on to register the connection after closing it waits here.
+	common.UserConnectionsCountMutex.Lock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			common.UserConnectionsCountMutex.Unlock()
+		}
+	}
+	defer unlock()
+
 	h := newPreauthHarness(t)
 	c, _ := h.dial(t)
 	defer c.CloseNow()
@@ -174,6 +187,7 @@ func TestConnectionWithoutInitIsReleasedAfterTheInitTimeout(t *testing.T) {
 				t.Fatalf("closed with code %d, want 4408", code)
 			}
 			if !waitFor(2*time.Second, func() bool { return h.returned.Load() == 1 }) {
+				unlock()
 				t.Fatal("the handler was still running after the connection was closed")
 			}
 			return
