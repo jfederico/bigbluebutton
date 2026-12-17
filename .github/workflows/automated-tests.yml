@@ -648,7 +648,7 @@ jobs:
   # The client contract's conformance suite (github.com/<CLIENT_CONTRACT_REPO>), against the
   # server this pipeline built: the API as it is (conformance) and the proposed server changes
   # (proposal tests). Runs only where the repository variable CLIENT_CONTRACT_REPO names the
-  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.9), and the secret
+  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.10), and the secret
   # CLIENT_CONTRACT_TOKEN reads it when it is private.
   client-contract:
     needs:
@@ -678,12 +678,13 @@ jobs:
           # Two clients a join may name (#7, #13): the proposal tests check that each gets its own URL.
           bbb-web-properties: |
             allowedClientUrls=conformance=https://bbb-ci.test/html5client/?client=conformance,meet=/meet/
-      - name: Give akka-apps the server-owned values the proposal tests expect (#8, #15, #21)
+      - name: Give akka-apps the server-owned values the proposal tests expect (#8, #15, #21, #44)
         run: |
           # They differ from html5's settings.yml on purpose, so a test can tell whose value the server used.
           sudo tee -a /etc/bigbluebutton/bbb-apps-akka.conf > /dev/null << 'EOF'
           connectionStatus { heartbeatIntervalMs = 4000, rttWarningMs = 300, rttDangerMs = 600, rttCriticalMs = 900 }
           serverOwnedClientSettings { public.chat.max_message_length = 300, public.poll.maxCustom = 3, public.chat.announcePresenterChangeInChat = false, public.timer.enabled = false, public.app.remainingTimeThresholdInMinutes = 30 }
+          apps.disconnectedUserGraceSec = 30
           EOF
           sudo systemctl restart bbb-apps-akka
       - name: Wait until akka-apps knows new meetings
@@ -719,7 +720,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: ${{ vars.CLIENT_CONTRACT_REPO }}
-          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.9' }}
+          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.10' }}
           token: ${{ secrets.CLIENT_CONTRACT_TOKEN || github.token }}
           path: client-contract
       - uses: actions/setup-node@v5
