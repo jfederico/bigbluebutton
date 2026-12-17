@@ -18,6 +18,12 @@ var sessionVarsHookUrl = config.GetConfig().SessionVarsHook.Url
 var internalError = fmt.Errorf("server internal error")
 var internalErrorId = "internal_error"
 
+// IsInternalError reports whether err means akka-apps could not be asked: it was unreachable, or
+// its answer could not be read. Such an error is transient, unlike an answer refusing the session.
+func IsInternalError(err error) bool {
+	return errors.Is(err, internalError)
+}
+
 // AkkaAppsGetSessionVariablesFrom asks akka-apps (/userInfo) for the session variables of a
 // session token, measuring each request in the session variables hook metrics.
 func AkkaAppsGetSessionVariablesFrom(browserConnectionId string, sessionToken string, clientSessionUUID string) (map[string]string, error, string) {

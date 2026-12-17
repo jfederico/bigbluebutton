@@ -172,6 +172,13 @@ func ConnectionHandler(w http.ResponseWriter, r *http.Request) {
 		connectionLogger.Infof("closing browser connection, reason: %v", errorOnInitConnection)
 		browserWsConn.Close(websocket.StatusCode(4408), "Connection initialisation timeout")
 		browserConnectionContextCancel()
+	} else if errors.Is(errorOnInitConnection, errServiceUnavailable) {
+		// Transient: close with a code clients retry, and without the id "-1" message, which
+		// clients take as the end of the session. The close reason carries the messageId instead.
+		connectionLogger.Infof("closing browser connection, reason: %v (%s)", errorOnInitConnection, errorMessageId)
+		browserWsConn.Close(closeTryAgainLater, errorMessageId)
+		browserConnectionContextCancel()
+		return
 	} else if errorOnInitConnection != nil {
 		disconnectWithError(
 			browserWsConn,
@@ -363,6 +370,9 @@ func refreshUserSessionVariables(browserConnection *common.BrowserConnection) (e
 	sessionVariables, err, errorId := akka_apps.AkkaAppsGetSessionVariablesFrom(connectionId, sessionToken, clientSessionUUID)
 	if err != nil {
 		browserConnection.Logger.Error(err)
+		if akka_apps.IsInternalError(err) {
+			return fmt.Errorf("%w: akka-apps: %v", errServiceUnavailable, err), errorId
+		}
 		return fmt.Errorf("error on checking sessionToken authorization: %s", err.Error()), errorId
 	} else {
 		browserConnection.Logger.Trace("Session variables obtained successfully")
@@ -441,6 +451,14 @@ var connectionInitTimeout = 30 * time.Second
 
 var errConnectionInitTimeout = errors.New("connection_init not received in time")
 
+// errServiceUnavailable marks a connection refused at init because bbb-web or akka-apps could not
+// be asked, not because either refused the session (for instance while akka-apps restarts).
+var errServiceUnavailable = errors.New("a service the middleware asks could not be reached")
+
+// closeTryAgainLater is the close code of a connection refused for errServiceUnavailable: 1013,
+// Try Again Later. graphql-transport-ws clients retry it, as they retry 4408, unlike 4403.
+const closeTryAgainLater = websocket.StatusTryAgainLater
+
 func connectionInitHandler(browserConnection *common.BrowserConnection) (error, string) {
 	deadline := time.NewTimer(connectionInitTimeout)
 	defer deadline.Stop()
@@ -515,6 +533,9 @@ func connectionInitHandler(browserConnection *common.BrowserConnection) (error, 
 			}
 
 			if errCheckAuthorization != nil {
+				if !bbb_web.IsNotAuthorized(errCheckAuthorization) {
+					return fmt.Errorf("%w: bbb-web: %v", errServiceUnavailable, errCheckAuthorization), "check_authorization_error"
+				}
 				return fmt.Errorf("error on trying to check authorization"), "check_authorization_error"
 			}
 

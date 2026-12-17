@@ -19,6 +19,12 @@ var authHookUrl = config.GetConfig().AuthHook.Url
 
 var errNotAuthorized = fmt.Errorf("user not authorized")
 
+// IsNotAuthorized reports whether err is bbb-web refusing the session token. Any other error means
+// bbb-web could not be asked (unreachable, or an answer that could not be read), which is transient.
+func IsNotAuthorized(err error) bool {
+	return errors.Is(err, errNotAuthorized)
+}
+
 // BBBWebCheckAuthorization asks bbb-web whether a session token is authorized, measuring each
 // request in the auth hook metrics.
 func BBBWebCheckAuthorization(browserConnectionId string, sessionToken string, clientSessionUUID string, cookies []*http.Cookie) (string, string, error) {
