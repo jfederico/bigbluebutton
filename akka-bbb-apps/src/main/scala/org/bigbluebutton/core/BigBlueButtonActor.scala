@@ -76,7 +76,25 @@ class BigBlueButtonActor(
     DatabaseConnection.initialize()
 
     //Terminate all previous meetings, as they will not function following the akka-apps restart
-    MeetingDAO.setAllMeetingsEnded(MeetingEndReason.ENDED_DUE_TO_SERVICE_INTERRUPTION, "system")
+    endMeetingsInterruptedByRestart()
+  }
+
+  // A meeting still open in the database ran in the akka-apps that stopped. It is ended as a normal end
+  // would: in the database, users logged out included, and with MeetingEndedEvtMsg, so bbb-web forgets it
+  // and its meetingID can be created again. This runs before the actor handles any message, so no
+  // meeting created after the restart is among them.
+  private def endMeetingsInterruptedByRestart(): Unit = {
+    MeetingDAO.findNotEnded() match {
+      case Some(meetingIds) =>
+        for (meetingId <- meetingIds) {
+          log.info("Ending meeting {}: it was running when akka-apps stopped.", meetingId)
+          MeetingDAO.setMeetingEnded(meetingId, MeetingEndReason.ENDED_DUE_TO_SERVICE_INTERRUPTION, "system")
+          outGW.send(MsgBuilder.buildMeetingEndedEvtMsg(meetingId))
+        }
+      case None =>
+        log.error("Could not list the meetings open in the database; ending them there only.")
+        MeetingDAO.setAllMeetingsEnded(MeetingEndReason.ENDED_DUE_TO_SERVICE_INTERRUPTION, "system")
+    }
   }
 
   override def postStop() {

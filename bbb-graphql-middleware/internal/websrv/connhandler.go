@@ -172,6 +172,7 @@ func ConnectionHandler(w http.ResponseWriter, r *http.Request) {
 		connectionLogger.Infof("closing browser connection, reason: %v", errorOnInitConnection)
 		browserWsConn.Close(websocket.StatusCode(4408), "Connection initialisation timeout")
 		browserConnectionContextCancel()
+		return
 	} else if errors.Is(errorOnInitConnection, errServiceUnavailable) {
 		// Transient: close with a code clients retry, and without the id "-1" message, which
 		// clients take as the end of the session. The close reason carries the messageId instead.
