@@ -348,7 +348,7 @@ type Mutation {
     pluginName: String!
     subChannelName: String!
     channelName: String!
-    payloadJson: String!
+    payloadJson: json!
     toRoles: [String]!
     toUserIds: [String]!
   ): Boolean
@@ -360,7 +360,7 @@ type Mutation {
     subChannelName: String!
     channelName: String!
     entryId: String!
-    payloadJson: String!
+    payloadJson: json!
   ): Boolean
 }
 

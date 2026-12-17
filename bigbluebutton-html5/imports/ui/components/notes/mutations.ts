@@ -3,7 +3,7 @@ import { gql } from '@apollo/client';
 export const PIN_NOTES = gql`
   mutation pinNotes($pinned: Boolean!) {
     sharedNotesSetPinned(
-      sharedNotesExtId: notes,
+      sharedNotesExtId: "notes",
       pinned: $pinned
     )
   }
