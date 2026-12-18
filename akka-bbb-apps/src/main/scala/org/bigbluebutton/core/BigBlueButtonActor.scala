@@ -13,7 +13,7 @@ import org.bigbluebutton.SystemConfiguration
 
 import java.util.concurrent.TimeUnit
 import org.bigbluebutton.common2.msgs._
-import org.bigbluebutton.core.db.{ DatabaseConnection, MeetingDAO }
+import org.bigbluebutton.core.db.{ DatabaseConnection, MeetingDAO, MeetingVoiceDAO }
 import org.bigbluebutton.core.domain.MeetingEndReason
 import org.bigbluebutton.core.models.Roles
 import org.bigbluebutton.core.running.RunningMeeting
@@ -80,16 +80,20 @@ class BigBlueButtonActor(
   }
 
   // A meeting still open in the database ran in the akka-apps that stopped. It is ended as a normal end
-  // would: in the database, users logged out included, and with MeetingEndedEvtMsg, so bbb-web forgets it
-  // and its meetingID can be created again. This runs before the actor handles any message, so no
-  // meeting created after the restart is among them.
+  // would: in the database, users logged out included, with MeetingEndedEvtMsg, so bbb-web forgets it
+  // and its meetingID can be created again, and with its voice conference ended in FreeSWITCH. This runs
+  // before the actor handles any message, so no meeting created after the restart is among them.
   private def endMeetingsInterruptedByRestart(): Unit = {
     MeetingDAO.findNotEnded() match {
       case Some(meetingIds) =>
+        val voiceConfs = if (meetingIds.isEmpty) Map.empty[String, String] else MeetingVoiceDAO.findVoiceConfs(meetingIds).getOrElse {
+          log.error("Could not read the voice conferences of the meetings open in the database; not ending them in FreeSWITCH.")
+          Map.empty[String, String]
+        }
         for (meetingId <- meetingIds) {
           log.info("Ending meeting {}: it was running when akka-apps stopped.", meetingId)
           MeetingDAO.setMeetingEnded(meetingId, MeetingEndReason.ENDED_DUE_TO_SERVICE_INTERRUPTION, "system")
-          outGW.send(MsgBuilder.buildMeetingEndedEvtMsg(meetingId))
+          MsgBuilder.buildInterruptedMeetingEndMsgs(meetingId, voiceConfs.get(meetingId)).foreach(outGW.send)
         }
       case None =>
         log.error("Could not list the meetings open in the database; ending them there only.")
