@@ -26,6 +26,18 @@ class MeetingVoiceDbTableDef(tag: Tag) extends Table[MeetingVoiceDbModel](tag, "
 }
 
 object MeetingVoiceDAO {
+  // The voice conference of each meeting in meetingIds, read synchronously; None if the database cannot be read.
+  def findVoiceConfs(meetingIds: Seq[String]): Option[Map[String, String]] = {
+    scala.util.Try(
+      scala.concurrent.Await.result(
+        DatabaseConnection.db.run(
+          TableQuery[MeetingVoiceDbTableDef].filter(_.meetingId inSet meetingIds).map(v => (v.meetingId, v.voiceConf)).result
+        ),
+        scala.concurrent.duration.Duration(30, java.util.concurrent.TimeUnit.SECONDS)
+      )
+    ).toOption.map(_.toMap)
+  }
+
   def insert(meetingId: String, voiceProp: VoiceProp) = {
     DatabaseConnection.enqueue(
       TableQuery[MeetingVoiceDbTableDef].forceInsert(

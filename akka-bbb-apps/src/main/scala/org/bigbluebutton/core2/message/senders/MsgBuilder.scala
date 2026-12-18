@@ -159,6 +159,12 @@ object MsgBuilder {
     BbbCommonEnvCoreMsg(envelope, event)
   }
 
+  // What a meeting interrupted by an akka-apps restart is ended with: MeetingEndedEvtMsg (bbb-web forgets it,
+  // bbb-webrtc-sfu deletes its LiveKit room) and, when its voice conference is known, EjectAllFromVoiceConfMsg
+  // (FreeSWITCH ends the conference, for meetings on audioBridge=bbb-webrtc-sfu).
+  def buildInterruptedMeetingEndMsgs(meetingId: String, voiceConf: Option[String]): Seq[BbbCommonEnvCoreMsg] =
+    buildMeetingEndedEvtMsg(meetingId) +: voiceConf.filter(_.nonEmpty).map(buildEjectAllFromVoiceConfMsg(meetingId, _)).toSeq
+
   def buildEjectAllFromVoiceConfMsg(meetingId: String, voiceConf: String): BbbCommonEnvCoreMsg = {
     val routing = collection.immutable.HashMap("sender" -> "bbb-apps-akka")
     val envelope = BbbCoreEnvelope(EjectAllFromVoiceConfMsg.NAME, routing)
