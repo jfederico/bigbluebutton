@@ -22,9 +22,6 @@ trait SystemConfiguration {
   // Graphql Middleware API url
   lazy val graphqlMiddlewareAPI = Try(config.getString("services.graphqlMiddlewareAPI")).getOrElse("http://127.0.0.1:8378")
 
-  lazy val expireLastUserLeft = Try(config.getInt("expire.lastUserLeft")).getOrElse(60) // 1 minute
-  lazy val expireNeverJoined = Try(config.getInt("expire.neverJoined")).getOrElse(5 * 60) // 5 minutes
-
   lazy val analyticsChannel = Try(config.getString("eventBus.analyticsChannel")).getOrElse("analytics-channel")
   lazy val meetingManagerChannel = Try(config.getString("eventBus.meetingManagerChannel")).getOrElse("MeetingManagerChannel")
   lazy val outMessageChannel = Try(config.getString("eventBus.outMessageChannel")).getOrElse("OutgoingMessageChannel")
@@ -77,6 +74,8 @@ trait SystemConfiguration {
   lazy val reduceDuplicatedPick = Try(config.getBoolean("apps.reduceDuplicatedPick")).getOrElse(false)
   // Seconds between a user's breakout "call moderator" posts; 0 disables the cooldown.
   lazy val breakoutCallModeratorCooldownSec = Try(config.getInt("apps.breakoutCallModeratorCooldownSec")).getOrElse(30)
+  // Seconds a user whose last connection closed stays in the meeting before the audit removes them.
+  lazy val disconnectedUserGraceSec = Try(config.getInt("apps.disconnectedUserGraceSec")).getOrElse(10)
   // Keep these fallbacks non-zero: 0 disables the limit at the use sites.
   lazy val presUploadTokenMaxRequests = Try(config.getInt("apps.presentationUploadTokenMaxRequests")).getOrElse(20)
   lazy val presUploadTokenWindowSec = Try(config.getInt("apps.presentationUploadTokenWindowSec")).getOrElse(60)
