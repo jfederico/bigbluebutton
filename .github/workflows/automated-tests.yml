@@ -648,7 +648,7 @@ jobs:
   # The client contract's conformance suite (github.com/<CLIENT_CONTRACT_REPO>), against the
   # server this pipeline built: the API as it is (conformance) and the proposed server changes
   # (proposal tests). Runs only where the repository variable CLIENT_CONTRACT_REPO names the
-  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.10), and the secret
+  # contract repository; CLIENT_CONTRACT_REF picks its version (default v0.1.11), and the secret
   # CLIENT_CONTRACT_TOKEN reads it when it is private.
   client-contract:
     needs:
@@ -720,7 +720,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: ${{ vars.CLIENT_CONTRACT_REPO }}
-          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.10' }}
+          ref: ${{ vars.CLIENT_CONTRACT_REF || 'v0.1.11' }}
           token: ${{ secrets.CLIENT_CONTRACT_TOKEN || github.token }}
           path: client-contract
       - uses: actions/setup-node@v5
@@ -739,14 +739,28 @@ jobs:
         run: npm run test:proposals 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-proposals.txt"
       # Last, because they stop akka-apps, which ends every meeting: the proposal tests for #40 and
       # #42 run only when given the commands that stop and start akka-apps, and are skipped above.
-      - name: Proposal tests that stop akka-apps (#40, #42)
+      - name: Let the #46 test call into FreeSWITCH
+        if: success() || failure()
+        run: |
+          # fs_cli with the event-socket password, which the script reads and never prints.
+          sudo tee /usr/local/bin/conformance-fs-cli > /dev/null << 'EOF'
+          #!/bin/sh
+          exec sudo /opt/freeswitch/bin/fs_cli -p "$(sudo grep -oP 'name="password" value="\K[^"]+' /opt/freeswitch/etc/freeswitch/autoload_configs/event_socket.conf.xml)" -x "$1"
+          EOF
+          sudo chmod +x /usr/local/bin/conformance-fs-cli
+          conformance-fs-cli status | head -2
+          conformance-fs-cli "load mod_loopback"
+      - name: Proposal tests that stop akka-apps (#40, #42, #46)
         if: success() || failure()
         shell: bash  # -eo pipefail: a failing test fails the step through tee
         working-directory: client-contract/conformance
         env:
           BBB_CONFORMANCE_STOP_AKKA: sudo systemctl stop bbb-apps-akka
           BBB_CONFORMANCE_START_AKKA: sudo systemctl start bbb-apps-akka
-        run: node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit tests/proposals/issue-40-retryable-init-errors.test.mjs tests/proposals/issue-42-akka-restart-meetings.test.mjs 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-akka-stopped.txt"
+          BBB_CONFORMANCE_VOICE_CALL: conformance-fs-cli "originate loopback/echo/default/inline &conference({voiceConf})"
+          BBB_CONFORMANCE_VOICE_MEMBERS: conformance-fs-cli "conference {voiceConf} list count"
+          BBB_CONFORMANCE_VOICE_HANGUP: conformance-fs-cli "conference {voiceConf} hup all"
+        run: node --test --test-concurrency=1 --test-timeout=300000 --test-force-exit tests/proposals/issue-40-retryable-init-errors.test.mjs tests/proposals/issue-42-akka-restart-meetings.test.mjs tests/proposals/issue-46-restart-voice-conference.test.mjs 2>&1 | tee "$GITHUB_WORKSPACE/client-contract-akka-stopped.txt"
       - if: always()
         name: Upload the test output
         uses: actions/upload-artifact@v6
